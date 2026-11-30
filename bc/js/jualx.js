@@ -5,6 +5,9 @@
 const JX_KAT = ['Eksternal', 'Internal'];
 const JX_ST = ['Penawaran', 'Negosiasi', 'Revisi', 'Proses', 'Selesai', 'Batal', 'Ditagihkan', 'Diterima'];
 const jxAll = () => memo('jx', () => all('jualx').filter(d => d.tipe !== 'analisa' && d.tipe !== 'info').sort((a, b) => String(b.tgl).localeCompare(String(a.tgl)) || (a.row || 0) - (b.row || 0)));
+// SPH prospek (data.prospek dari import.py: belum ada uang masuk / pengiriman, belum Selesai) dan SPH Batal bukan penjualan:
+// tidak masuk kartu Penjualan / Cash Flow / statistik Customer; tetap tampil di Marketing (Prospek Proyek + tab SPH)
+const jxReal = d => d.tipe !== 'order' || (!d.prospek && d.status !== 'Batal');
 const jxHas = () => jxAll().length > 0 || (typeof kegSales === 'function' && kegSales().length > 0);
 const jxAnalisa = () => memo('jxan', () => ((all('jualx').find(d => d.tipe === 'analisa') || {}).rows || []).slice().sort((a, b) => a.m.localeCompare(b.m)));
 function jxRows(s) {
@@ -35,10 +38,10 @@ const jxKatChip = k => chip(k || '-', k === 'Internal' ? 'info' : 'ok');
 function jxVol(d) { return d.vol ? num(d.vol) + ' ' + (d.sat || '') : '-'; }
 const jxUnitOpts = s => '<select data-fk="unit"><option value="">Semua unit</option>' + UNITS.concat('Umum').map(u => '<option' + (s.unit === u ? ' selected' : '') + '>' + u + '</option>').join('') + '</select>';
 const jxKatOpts = s => '<select data-fk="kat" title="Kategori penjualan"><option value="">Eksternal & internal</option>' + JX_KAT.map(k => '<option value="' + k + '"' + (s.kat === k ? ' selected' : '') + '>' + (k === 'Internal' ? 'Internal (HO / proyek)' : 'Eksternal (retail)') + '</option>').join('') + '</select>';
-const jxSrcNote = () => '<div class="note">' + ic('file') + 'Data dari rekap Google Sheet penjualan unit (eksternal: Laporan Penjualan Unit Retail · internal: Invoice Rekap Tagihan, PIUTANG INT.). Pilih kategori untuk memisahkan penjualan eksternal dan internal.</div>';
+const jxSrcNote = () => '<div class="note">' + ic('file') + 'Data dari rekap Google Sheet penjualan unit (eksternal: Laporan Penjualan Unit Retail · internal: Invoice Rekap Tagihan, PIUTANG INT.). SPH yang masih prospek (belum ada pengiriman / pembayaran) tidak dihitung sebagai penjualan — ada di Marketing › Prospek Proyek. Pilih kategori untuk memisahkan penjualan eksternal dan internal.</div>';
 const jxByCust = () => memo('jxcu', () => groupBy(jxAll(), d => d.cust || ''));
 function jxCustStats(id) {
-  const a = (jxByCust()[id] || []), o = a.filter(d => d.tipe === 'order' && d.status !== 'Batal');
+  const a = (jxByCust()[id] || []), o = a.filter(d => d.tipe === 'order' && jxReal(d));
   const t = jxTot(a);
   return { order: o.length, last: o.reduce((m, d) => d.tgl > m ? d.tgl : m, ''), jual: t.masukEks + t.tagihInt, piutang: t.piutEks + t.piutInt };
 }
@@ -72,7 +75,7 @@ function jxTable(rows, o) {
     { t: o.sph ? 'No. SPH / Customer' : 'Customer / Proyek', f: d => '<b>' + esc(d.nama || '-') + '</b><small>' + esc([d.sph ? 'SPH ' + d.sph : '', d.so, d.inv].filter(Boolean).join(' · ') || (d.tipe === 'bayar' ? 'pembayaran piutang' : '')) + '</small>', raw: true },
     { t: 'Unit', f: d => unitChip(d.unit || 'Umum'), raw: true }, { t: 'Produk', f: d => d.produk || '-', cls: 'wrap' }, { t: 'Volume', f: d => jxVol(d), num: true },
     { t: o.sph ? 'Nominal SPH' : 'Nilai', f: d => d.nilai ? rp(d.nilai) : '-', num: true }, { t: 'Uang masuk', f: d => d.masuk ? rp(d.masuk) : '-', num: true },
-    { t: 'Status', f: d => stChip(d.status || '-') + (d.bayar ? '<small>' + esc(d.bayar) + '</small>' : ''), raw: true }
+    { t: 'Status', f: d => d.prospek ? stChip('Prospek') + '<small>' + esc(d.status ? d.status + ' · ' : '') + 'belum penjualan</small>' : stChip(d.status || '-') + (d.bayar ? '<small>' + esc(d.bayar) + '</small>' : ''), raw: true }
   ], rows, { click: true, empty: o.empty || 'Belum ada penjualan pada filter ini.', emptyIcon: 'jual', rowAttr: d => 'data-jx="' + esc(d.id) + '"' });
 }
 function jxBind(el) { $$('tr[data-jx]', el).forEach(tr => tr.onclick = e => { e.stopPropagation(); jxDetail(tr.dataset.jx); }); }
@@ -212,7 +215,7 @@ function jxVolPdf(R, acc, head) { const l = jxVolList(acc); if (!l.length) retur
 /* data penjualan basecamp ini: rekap sheet (order) + penjualan harian dari History Kegiatan (Tempuran, js/kegiatan.js) */
 const jxTagih = () => memo('jxtg', () => jxAll().filter(d => d.tipe === 'tagih').sort((a, b) => String(a.tgl).localeCompare(String(b.tgl))));
 const jxInfo = () => memo('jxinfo', () => all('jualx').find(d => d.tipe === 'info') || null);
-const jxSales = () => memo('jxsales', () => jxAll().filter(d => d.tipe === 'order').concat(typeof kegSales === 'function' ? kegSales() : [])
+const jxSales = () => memo('jxsales', () => jxAll().filter(d => d.tipe === 'order' && jxReal(d)).concat(typeof kegSales === 'function' ? kegSales() : [])
   .sort((a, b) => String(jxDate(b)).localeCompare(String(jxDate(a))) || (a.row || 0) - (b.row || 0)));
 // penjualan dari catatan pengiriman aplikasi (Catat Pengiriman) — ikut dijumlah di rekap semua basecamp
 function jxKirimRows() {
@@ -284,7 +287,7 @@ function jxJualHtml(s) {
   const keg = x.rows.some(d => d.keg) || x.tgAll.length;
   return '<div class="note">' + ic('file') + (keg
     ? 'Penjualan ' + esc(BC) + ': nilai harian = volume produksi (M3) di History Kegiatan × harga jasa maklon; uang masuk dan potongan deposit dari History Tagihan (Google Sheet Rekapitulasi Produksi SCP Tempuran).'
-    : 'Penjualan ' + esc(BC) + ' dari rekap Google Sheet (diimpor ke kartu ini). Nilai penjualan eksternal = nilai barang yang sudah terkirim; internal = nilai yang ditagihkan.') + '</div>' +
+    : 'Penjualan ' + esc(BC) + ' dari rekap Google Sheet (diimpor ke kartu ini). Nilai penjualan eksternal = nilai barang yang sudah terkirim; internal = nilai yang ditagihkan. SPH yang masih prospek (belum ada pengiriman / pembayaran) dan SPH batal tidak masuk penjualan — prospek ada di kartu Marketing › Prospek Proyek.') + '</div>' +
     jxEditBar({ tagih: x.tgAll.length || (typeof kegOn === 'function' && kegOn()) }) + jxKpis(x) + (x.tgAll.length ? jxTagihTable(x) : '') + jxProdTable(x.rows, x.r) + jxBucketTable(x) +
     '<section class="card"><div class="chead"><h3>Rincian penjualan · ' + esc(x.r.label) + '</h3><div class="cmeta">' + x.n + ' baris</div></div>' + jxTable(x.rows) + '</section>';
 }
@@ -380,7 +383,7 @@ async function jxAllReport(list, s) {
 /* ---------- Cash Flow › Penjualan Unit ---------- */
 function jxKasHtml(s) {
   const base = { kat: s.kat, unit: s.unit, q: s.q };
-  const rowsM = jxRows(Object.assign({}, base, { month: s.month })).filter(d => d.tipe !== 'piutang');
+  const rowsM = jxRows(Object.assign({}, base, { month: s.month })).filter(d => d.tipe !== 'piutang' && jxReal(d));
   const t = jxTot(rowsM), all0 = jxTot(jxRows(base));
   const year = (s.month || curMonth()).slice(0, 4);
   const months = jxMonths(jxRows(base), s.month ? year : '');
@@ -409,7 +412,7 @@ function jxKasBind(el, s, fill) {
 }
 async function jxKasReport(s) {
   const base = { kat: s.kat, unit: s.unit, q: s.q };
-  const rowsM = jxRows(Object.assign({}, base, { month: s.month })).filter(d => d.tipe !== 'piutang');
+  const rowsM = jxRows(Object.assign({}, base, { month: s.month })).filter(d => d.tipe !== 'piutang' && jxReal(d));
   const t = jxTot(rowsM), a0 = jxTot(jxRows(base));
   const months = jxMonths(jxRows(base), s.month ? s.month.slice(0, 4) : '');
   const R = await pdfReport({ title: 'Laporan Penjualan Unit', sub: BC + ' · ' + (s.kat || 'Eksternal & Internal') + (s.unit ? ' · ' + s.unit : '') + ' · ' + monthLabel(s.month), orient: 'l', fname: 'Laporan_Penjualan_Unit' });
@@ -527,6 +530,7 @@ const jxForm = JXG(d => {
         tglBayar: x.tglBayar || '', status: x.status || 'Selesai', bayar: !x.bayar || ['Lunas', 'Sebagian', 'Belum bayar'].includes(x.bayar) ? jxBayarOf(x.nilai, x.masuk) : x.bayar, ket: x.ket || ''
       });
       if (!d || d.nama !== o.nama || !o.cust) o.cust = jxCustFor(o.nama, o.kat);
+      if (o.prospek && (o.masuk > 0 || o.kirim > 0 || o.status === 'Selesai')) delete o.prospek; // prospek yang sudah berjalan → penjualan
       save('jualx', o, d ? d.id : uid('jx'));
       toast('Penjualan ' + tgl(o.tgl) + ' disimpan · ' + rp(o.nilai));
     }

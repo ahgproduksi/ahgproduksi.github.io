@@ -3390,7 +3390,7 @@ function pjxNeed(force) {
     })();
   }
 }
-const pjxList = bc => (PJX.data[bc]?.m || []).map(([, d]) => d).filter(d => d && d.tipe === 'order');
+const pjxList = bc => (PJX.data[bc]?.m || []).map(([, d]) => d).filter(d => d && d.tipe === 'order' && !d.prospek); // SPH prospek (belum ada kirim / bayar) bukan pesanan
 const pjxFind = (bc, id) => pjxList(bc).find(d => d.id === id);
 function pjxHtml() {
   if (PJX.kat === null) { PJX.kat = LS.get('pjx.kat') || ''; PJX.hide = LS.get('pjx.hide') === '1'; }
@@ -3662,7 +3662,7 @@ const KCH = {
 };
 
 // Virtual Work AHG — reminder, global chat (+ whisper), task (+ rutin mingguan) dan kasbon tim. Data di Supabase (proyek ahg-produksi), sinkron real time.
-const BUILD = '20261127-062750';
+const BUILD = '20261130-081839';
 const SB_URL = 'https://herltzublcqpbgyxbbyp.supabase.co', SB_KEY = 'sb_publishable_FMSC0iqDRLsRXtvTtZX0Ow_piPi5bli'; // public key; tables closed, only ahg_* functions
 // File → Google Drive yulius.krisnawan (folder "AHG Produksi", 5 GiB) lewat Edge Function ahg-file: cek login, buka sesi upload Drive
 // (browser kirim byte langsung ke Google), unduh diproksikan per 8 MiB. Cadangan saat Drive terputus: Supabase Storage (bucket ahg-files).
