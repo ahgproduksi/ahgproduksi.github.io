@@ -422,7 +422,7 @@ function openForm({ title, sub, fields, value, onSave, onCancel, wide, small, sa
 /* ---------- tabel ---------- */
 function table(cols, rows, o = {}) {
   if (!rows.length) return '<div class="empty">' + ic(o.emptyIcon || 'file') + '<p>' + esc(o.empty || 'Belum ada data.') + '</p>' + (o.emptyAct || '') + '</div>';
-  const head = '<thead><tr>' + cols.map(c => '<th class="' + (c.num ? 'n' : '') + (c.cls ? ' ' + c.cls : '') + '"' + (c.w ? ' style="width:' + c.w + '"' : '') + '>' + esc(c.t) + '</th>').join('') + '</tr></thead>';
+  const head = '<thead><tr>' + cols.map(c => '<th class="' + (c.num ? 'n' : '') + (c.cls ? ' ' + c.cls : '') + '"' + (c.w ? ' style="width:' + c.w + '"' : '') + '>' + (c.th != null ? c.th : esc(c.t)) + '</th>').join('') + '</tr></thead>';
   const body = '<tbody>' + rows.map(r => '<tr' + (o.rowAttr ? ' ' + o.rowAttr(r) : '') + (o.click ? ' class="click" data-row="' + esc(r.id) + '"' : '') + '>' + cols.map(c => {
     let x = c.f ? c.f(r) : r[c.k];
     if (c.money) x = rp(x); else if (c.num && typeof x === 'number') x = num(x);

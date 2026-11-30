@@ -57,12 +57,14 @@ MODS.proj = {
         null, '<select data-fk="fs"><option value="">Semua status</option>' + ['Berjalan', 'Belum kirim', 'Selesai', 'Batal'].map(x => '<option' + (s.fs === x ? ' selected' : '') + '>' + x + '</option>').join('') + '</select>'),
       body: s => s.tab === 'sj' ? pjSjHtml(s) : s.tab === 'rekap' ? pjRekapHtml(s) : pjListHtml(s),
       bind: (el, s) => {
-        $$('[data-row]', el).forEach(tr => tr.onclick = () => {
+        $$('[data-row]', el).forEach(tr => tr.onclick = e => {
+          if (e.target.closest('.pck')) return;
           const [id, i, j] = tr.dataset.row.split('|');
           if (j !== undefined) sjForm(id, +i, +j); else pjDetail(id);
         });
         $$('[data-addso]', el).forEach(b => b.onclick = e => { e.stopPropagation(); const p = get(b.dataset.addso); pjForm(null, p ? { nama: p.nama, unit: p.unit, cust: p.cust, ppn: p.ppn } : {}); });
         $$('[data-newp]', el).forEach(b => b.onclick = () => pjForm());
+        if (s.tab === 'sj') pjSelBind(el, $('[data-pjbar]', el), PJSEL, () => { PJSEL.clear(); refreshView(); });
       }
     });
   },
@@ -117,13 +119,16 @@ function pjSjHtml(s) {
   const rows = pjSjList(s);
   return '<div class="kpis">' + kpi('Surat jalan', rows.length, monthLabel(s.month)) + kpi('Volume terkirim', num(sum(rows, r => r.x.ton)), [...new Set(rows.map(r => r.it.sat || 'Ton'))].join(' / ') || '-') +
     kpi('Jumlah surat jalan', rpS(sum(rows, 'jml')), 'excl. PPN') + kpi('Project dikirim', new Set(rows.map(r => r.p.nama)).size, new Set(rows.map(r => r.p.so)).size + ' SO') + '</div>' +
+    pjBarHtml('pjtop') +
     '<section class="card flush">' + table([
+      { t: '', th: '<label class="pck"><input type="checkbox" data-pkall aria-label="Pilih semua surat jalan"></label>', cls: 'pck', f: r => '<label class="pck"><input type="checkbox" data-pk="' + esc(r.id) + '" data-no="' + esc(r.x.no || '') + '"' + (PJSEL.get(r.id) === (r.x.no || '') ? ' checked' : '') + ' aria-label="Pilih ' + esc(r.x.no || 'surat jalan') + '"></label>', raw: true }]
+      .concat(rows.some(r => r.p._bc) ? [{ t: 'Basecamp', f: r => r.p._bc ? '<span class="bcbadge sm" style="--bct:' + bcTone(r.p._bc) + '">' + esc(r.p._bc) + '</span>' : '', raw: true }] : []).concat([
       { t: 'Tanggal', f: r => tgl(r.x.tgl) }, { t: 'No. Surat Jalan', f: r => '<b>' + esc(r.x.no || '-') + '</b>', raw: true },
       { t: 'Project / SO', f: r => '<b>' + esc(r.p.nama) + '</b><small>' + esc(r.p.so) + '</small>', raw: true },
       { t: 'Campuran', f: r => r.it.mat }, { t: 'Volume', f: r => num(r.x.ton) + ' ' + (r.it.sat || 'Ton'), num: true },
       { t: 'Harga satuan', f: r => r.x.harga == null || r.x.harga === '' ? '<span class="t-warn">-</span>' : rpD(r.x.harga), num: true, raw: true },
       { t: 'Jumlah', f: r => rp(r.jml), num: true }, { t: 'Keterangan', f: r => r.x.ket || '' }
-    ], rows, { click: true, empty: 'Belum ada surat jalan pada periode ini.', emptyIcon: 'jadwal' }) + '</section>';
+    ]), rows, { click: true, rowAttr: r => PJSEL.get(r.id) === (r.x.no || '') ? 'data-sel="1"' : '', empty: 'Belum ada surat jalan pada periode ini.', emptyIcon: 'jadwal' }) + '</section>';
 }
 function pjRekapData(s) {
   const rows = pjRows(s).filter(p => p._s.status !== 'Batal');
@@ -160,12 +165,12 @@ function pjKartuTable(p, it, i, edit) {
   const x = pjItemStat(it), sat = it.sat || 'Ton', ppnP = pjPpnPct(p), sj = it.sj || [];
   // keterangan berurutan yang sama digabung (seperti sel gabungan di sheet)
   const span = []; for (let j = 0; j < sj.length; j++) { const k = sj[j].ket || ''; let n = 1; while (j + n < sj.length && (sj[j + n].ket || '') === k) n++; span[j] = n; for (let m = 1; m < n; m++) span[j + m] = 0; j += n - 1; }
-  const body = sj.map((r, j) => '<tr' + (edit ? ' class="click" data-sj="' + i + '|' + j + '"' : '') + '><td class="c">' + (j + 1) + '</td><td>' + (r.tgl ? tgl(r.tgl) : '-') + '</td><td><b>' + esc(r.no || '-') + '</b></td>' +
+  const body = sj.map((r, j) => '<tr' + (edit ? ' class="click" data-sj="' + i + '|' + j + '"' : '') + '>' + (edit ? '<td class="pck"><label class="pck"><input type="checkbox" data-pk="' + esc(p.id + '|' + i + '|' + j) + '" data-no="' + esc(r.no || '') + '" aria-label="Pilih ' + esc(r.no || 'surat jalan') + '"></label></td>' : '') + '<td class="c">' + (j + 1) + '</td><td>' + (r.tgl ? tgl(r.tgl) : '-') + '</td><td><b>' + esc(r.no || '-') + '</b></td>' +
     '<td class="n">' + num(r.ton) + '</td><td class="n">' + (r.harga == null || r.harga === '' ? '<span class="t-warn">-</span>' : rpD(r.harga)) + '</td><td class="n">' + rpD((+r.ton || 0) * (+r.harga || 0)) + '</td>' +
     (span[j] ? '<td class="wrap pjket"' + (span[j] > 1 ? ' rowspan="' + span[j] + '"' : '') + '><span>' + esc(r.ket || '') + '</span></td>' : '') + '</tr>').join('') ||
-    '<tr><td colspan="7" class="c muted">Belum ada surat jalan untuk ' + esc(it.mat) + '.</td></tr>';
+    '<tr><td colspan="' + (edit ? 8 : 7) + '" class="c muted">Belum ada surat jalan untuk ' + esc(it.mat) + '.</td></tr>';
   return '<div class="pjk"><div class="pjkh"><b>' + esc(it.mat || '-') + (x.vol && x.sisa <= 0.005 ? ' (TERKIRIM)' : '') + '</b><span>' + pct(x.p) + ' · ' + x.n + ' surat jalan</span>' + bar(Math.min(1, x.p), x.sisa <= 0.005 ? 'ok' : '') + '</div>' +
-    '<div class="tbl"><table><thead><tr><th class="c">No</th><th>Tanggal Surat Jalan</th><th>No. Surat Jalan</th><th class="n">' + pjVolLabel(sat) + ' Surat Jalan (' + esc(sat.toLowerCase()) + ')</th><th class="n">Harga Satuan (' + esc(sat.toLowerCase()) + ')</th><th class="n">Jumlah Surat Jalan</th><th>Keterangan</th></tr></thead><tbody>' + body + '</tbody></table></div>' +
+    '<div class="tbl"><table><thead><tr>' + (edit && sj.length ? '<th class="pck"><label class="pck"><input type="checkbox" data-pkall="' + i + '" aria-label="Pilih semua surat jalan ' + esc(it.mat || '') + '"></label></th>' : edit ? '<th class="pck"></th>' : '') + '<th class="c">No</th><th>Tanggal Surat Jalan</th><th>No. Surat Jalan</th><th class="n">' + pjVolLabel(sat) + ' Surat Jalan (' + esc(sat.toLowerCase()) + ')</th><th class="n">Harga Satuan (' + esc(sat.toLowerCase()) + ')</th><th class="n">Jumlah Surat Jalan</th><th>Keterangan</th></tr></thead><tbody>' + body + '</tbody></table></div>' +
     '<div class="tbl pjsum"><table><tbody><tr><td>Total Terkirim</td><td class="n">' + num(x.kirim) + ' ' + esc(sat) + '</td><td class="n">Total</td><td class="n">' + rpD(x.nilai) + '</td></tr>' +
     '<tr><td>Total ' + pjVolLabel(sat) + ' SO</td><td class="n">' + num(x.vol) + ' ' + esc(sat) + '</td><td class="n">PPN ' + nf2.format(ppnP) + '%</td><td class="n">' + rpD(x.nilai * ppnP / 100) + '</td></tr>' +
     '<tr class="grand"><td>Kekurangan SO</td><td class="n">' + esc(pjSisaTxt(x.sisa, sat)) + '</td><td class="n">Grand Total</td><td class="n">' + rp(x.nilai * (1 + ppnP / 100)) + '</td></tr></tbody></table></div></div>';
@@ -182,14 +187,155 @@ function pjDetail(id) {
       '<div class="pjtitle"><b>KARTU PROJECT ' + esc(String(p.nama).toUpperCase()) + ' - ' + esc(p.unit) + '</b><span>SO : ' + esc(p.so) + '</span></div>' +
       (p.items || []).map((it, i) => pjKartuTable(p, it, i, true)).join('') +
       ((p.items || []).length > 1 ? '<div class="tbl"><table><tbody><tr class="sub"><td>Total seluruh campuran</td><td class="n">' + num(s.kirim) + ' / ' + num(s.vol) + '</td><td class="n">Total ' + rp(s.nilai) + '</td><td class="n">PPN ' + rp(s.ppn) + '</td></tr><tr class="grand"><td colspan="3">Grand Total SO ' + esc(p.so) + '</td><td class="n">' + rp(s.grand) + '</td></tr></tbody></table></div>' : '') +
-      '<p class="muted sm" style="margin-top:8px">Klik baris surat jalan untuk mengubah atau menghapusnya.' + (p.src ? ' Sumber awal: ' + esc(p.src) + '.' : '') + '</p>',
-    bind: (el, m) => $$('[data-sj]', el).forEach(tr => tr.onclick = () => { const [i, j] = tr.dataset.sj.split('|').map(Number); m.close(); sjForm(id, i, j, true); }),
+      '<p class="muted sm" style="margin-top:8px">Klik baris surat jalan untuk mengubah atau menghapusnya. Centang beberapa surat jalan (Shift = rentang) lalu <b>Ubah massal</b> untuk mengganti harga, volume, tanggal atau keterangan sekaligus.' + (p.src ? ' Sumber awal: ' + esc(p.src) + '.' : '') + '</p>',
+    bind: (el, m) => {
+      $$('[data-sj]', el).forEach(tr => tr.onclick = e => { if (e.target.closest('.pck')) return; const [i, j] = tr.dataset.sj.split('|').map(Number); m.close(); sjForm(id, i, j, true); });
+      const bar = document.createElement('div'); bar.innerHTML = pjBarHtml(''); m.foot.prepend(bar.firstChild);
+      pjSelBind(el, $('[data-pjbar]', m.foot), new Map(), () => { m.close(); setTimeout(() => pjDetail(id), 320); }, m.foot);
+    },
     buttons: [
       { id: 'pdf', t: 'Cetak', icon: 'print', dark: true, fn: () => runReport(() => pjPdf(get(id))) },
       { id: 'edit', t: 'Ubah SO', icon: 'edit', fn: m => { m.close(); pjForm(get(id)); } },
       { id: 'sj', t: 'Tambah Surat Jalan', icon: 'plus', pri: true, fn: m => { m.close(); sjForm(id, null, null, true); } }
     ]
   });
+}
+
+/* ---------- pilih banyak surat jalan + ubah massal ---------- */
+const PJSEL = new Map(); // tab Surat Jalan: 'pid|i|j' -> no SJ (penanda bila urutan berubah)
+const pjBarHtml = cls => '<div class="pjbulk ' + cls + '" data-pjbar hidden><span class="pjbn"></span><span class="pjbs"></span>' +
+  '<button type="button" class="btn sm pri" data-pjb="edit">' + ic('edit') + 'Ubah massal</button><button type="button" class="btn sm ghost dangert" data-pjb="del">' + ic('trash') + 'Hapus</button>' +
+  '<button type="button" class="btn sm ghost" data-pjb="clear">Batal pilih</button></div>';
+// sel: Map key -> no; done(): dipanggil setelah perubahan tersimpan
+function pjSelBind(el, bar, sel, done, foot) {
+  if (!bar) return;
+  const boxes = () => $$('[data-pk]', el);
+  let lastI = -1;
+  const draw = () => {
+    const vis = new Map(boxes().map(b => [b.dataset.pk, b.dataset.no]));
+    for (const k of [...sel.keys()]) if (vis.get(k) !== sel.get(k)) sel.delete(k); // hanya yang tampil & no SJ masih sama
+    boxes().forEach(b => { b.checked = sel.has(b.dataset.pk); const tr = b.closest('tr'); if (tr) tr.toggleAttribute('data-sel', b.checked); });
+    $$('[data-pkall]', el).forEach(a => {
+      const bs = boxes().filter(b => a.dataset.pkall === '' || b.dataset.pk.split('|')[1] === a.dataset.pkall);
+      const n = bs.filter(b => b.checked).length; a.checked = !!bs.length && n === bs.length; a.indeterminate = n > 0 && n < bs.length;
+    });
+    const refs = pjRefs(sel);
+    bar.hidden = !refs.length;
+    if (foot) foot.classList.toggle('hasbulk', !!refs.length);
+    if (!refs.length) return;
+    const sats = [...new Set(refs.map(r => r.it.sat || 'Ton'))];
+    $('.pjbn', bar).textContent = refs.length + ' surat jalan dipilih';
+    $('.pjbs', bar).textContent = num(sum(refs, r => r.r.ton)) + ' ' + sats.join('/') + ' · ' + rpD(sum(refs, r => (+r.r.ton || 0) * (+r.r.harga || 0)));
+  };
+  boxes().forEach((b, n) => b.onclick = e => {
+    e.stopPropagation();
+    const all = boxes(), on = b.checked;
+    const idx = all.indexOf(b);
+    (e.shiftKey && lastI >= 0 ? all.slice(Math.min(lastI, idx), Math.max(lastI, idx) + 1) : [b]).forEach(x => { if (on) sel.set(x.dataset.pk, x.dataset.no); else sel.delete(x.dataset.pk); });
+    lastI = idx; draw();
+  });
+  $$('[data-pkall]', el).forEach(a => a.onclick = e => {
+    e.stopPropagation();
+    boxes().filter(b => a.dataset.pkall === '' || b.dataset.pk.split('|')[1] === a.dataset.pkall).forEach(b => { if (a.checked) sel.set(b.dataset.pk, b.dataset.no); else sel.delete(b.dataset.pk); });
+    draw();
+  });
+  $$('.pck', el).forEach(c => c.addEventListener('click', e => e.stopPropagation()));
+  $$('[data-pjb]', bar).forEach(b => b.onclick = () => {
+    const a = b.dataset.pjb;
+    if (a === 'clear') { sel.clear(); draw(); }
+    else if (a === 'edit') pjBulkForm(sel, () => { sel.clear(); done(); });
+    else pjBulkDel(sel, () => { sel.clear(); done(); });
+  });
+  draw();
+}
+// kunci terpilih -> baris SJ terkini (dicocokkan dengan no SJ bila urutan berubah karena sinkron)
+function pjRefs(sel) {
+  const P = new Map(), out = [];
+  sel.forEach((no, key) => {
+    const [pid, a, b] = key.split('|'); const i = +a; let j = +b;
+    if (!P.has(pid)) P.set(pid, get(pid));
+    const p = P.get(pid), it = p && (p.items || [])[i]; if (!it) return;
+    const sj = it.sj || [];
+    if (!sj[j] || (no && sj[j].no !== no)) { j = no ? sj.findIndex(x => x.no === no) : -1; if (j < 0) return; }
+    out.push({ key, pid, p, i, j, it, r: sj[j] });
+  });
+  return out;
+}
+const pjShiftDay = (d, n) => { if (!d) return d; const t = new Date(d + 'T00:00:00'); t.setDate(t.getDate() + n); return ymd(t); };
+// hitung hasil perubahan satu baris SJ (tanpa menyimpan); null = baris dilewati untuk kolom itu
+function pjBulkRow(ref, x) {
+  const r = ref.r, o = Object.assign({}, r), skip = [];
+  const hv = +x.hv || 0, vv = +x.vv || 0;
+  if (x.hm === 'set') o.harga = x.hv === '' || x.hv == null ? null : hv;
+  else if (x.hm === 'so') o.harga = +ref.it.harga || null;
+  else if (x.hm === 'null') o.harga = null;
+  else if (x.hm === 'add' || x.hm === 'pct') {
+    if (r.harga == null || r.harga === '') skip.push('harga');
+    else o.harga = x.hm === 'add' ? Math.round((+r.harga + hv) * 100) / 100 : Math.round(+r.harga * (1 + hv / 100)); // % dibulatkan ke rupiah
+  }
+  if (x.vm === 'set') o.ton = vv; else if (x.vm === 'add') o.ton = Math.round(((+r.ton || 0) + vv) * 1000) / 1000;
+  if (x.tm === 'set' && x.tv) o.tgl = x.tv; else if (x.tm === 'shift' && +x.ts) o.tgl = pjShiftDay(r.tgl, +x.ts);
+  if (x.km === 'set') o.ket = x.kv || ''; else if (x.km === 'clear') o.ket = '';
+  if (!o.ket) delete o.ket;
+  return { o, skip };
+}
+function pjBulkForm(sel, done) {
+  const refs = pjRefs(sel); if (!refs.length) return toast('Pilih surat jalan terlebih dahulu', 'err');
+  const sats = [...new Set(refs.map(r => r.it.sat || 'Ton'))].join('/');
+  const hs = [...new Set(refs.map(r => r.r.harga == null || r.r.harga === '' ? '' : +r.r.harga))];
+  const NONE = 'Tidak diubah';
+  openForm({
+    title: 'Ubah Massal ' + refs.length + ' Surat Jalan', sub: 'Kolom yang dibiarkan "' + NONE + '" tetap seperti semula', wide: true, saveLabel: 'Terapkan ke ' + refs.length + ' surat jalan',
+    value: { hm: hs.length === 1 && hs[0] !== '' ? 'set' : '', hv: hs.length === 1 && hs[0] !== '' ? hs[0] : '', vm: '', vv: '', tm: '', tv: today(), ts: '', km: '', kv: '' },
+    fields: [
+      { k: 'hm', label: 'Harga satuan (excl. PPN)', type: 'select', empty: NONE, opts: [{ v: 'set', t: 'Ganti semua menjadi…' }, { v: 'add', t: 'Naik / turun sebesar Rp…' }, { v: 'pct', t: 'Naik / turun sebesar %…' }, { v: 'so', t: 'Samakan dengan harga SO' }, { v: 'null', t: 'Kosongkan (belum ada harga)' }] },
+      { k: 'hv', label: 'Nilai harga', type: 'num', show: x => ['set', 'add', 'pct'].includes(x.hm), suffix: x => x.hm === 'pct' ? '%' : 'Rp / ' + sats,
+        help: hs.length > 1 ? 'Harga saat ini berbeda-beda (' + hs.slice(0, 4).map(h => h === '' ? '-' : rpD(h)).join(', ') + (hs.length > 4 ? ', …' : '') + '). Pakai minus untuk menurunkan.' : 'Pakai minus untuk menurunkan, mis. -5.000' },
+      { k: 'vm', label: 'Volume / tonase', type: 'select', empty: NONE, opts: [{ v: 'set', t: 'Ganti semua menjadi…' }, { v: 'add', t: 'Tambah / kurangi sebesar…' }] },
+      { k: 'vv', label: 'Nilai volume', type: 'num', show: x => !!x.vm, suffix: sats },
+      { k: 'tm', label: 'Tanggal surat jalan', type: 'select', empty: NONE, opts: [{ v: 'set', t: 'Ganti semua menjadi…' }, { v: 'shift', t: 'Geser beberapa hari…' }] },
+      { k: 'tv', label: 'Tanggal baru', type: 'date', show: x => x.tm === 'set' },
+      { k: 'ts', label: 'Geser', type: 'num', suffix: 'hari', show: x => x.tm === 'shift', help: 'Minus = mundur, mis. -1' },
+      { k: 'km', label: 'Keterangan', type: 'select', empty: NONE, opts: [{ v: 'set', t: 'Ganti semua menjadi…' }, { v: 'clear', t: 'Kosongkan' }] },
+      { k: 'kv', label: 'Keterangan baru', type: 'list', opts: PJ_KET, show: x => x.km === 'set', ph: 'mis. Sudah ditagihkan' },
+      { k: 'calc', type: 'html', html: x => {
+        const rs = refs.map(r => ({ r, n: pjBulkRow(r, x) }));
+        const v0 = sum(refs, r => r.r.ton), v1 = sum(rs, z => z.n.o.ton);
+        const j0 = sum(refs, r => (+r.r.ton || 0) * (+r.r.harga || 0)), j1 = sum(rs, z => (+z.n.o.ton || 0) * (+z.n.o.harga || 0));
+        const sk = rs.filter(z => z.n.skip.length).length;
+        return '<div class="note">' + refs.length + ' surat jalan dari ' + new Set(refs.map(r => r.p.so)).size + ' SO · volume ' + num(v0) + (v1 !== v0 ? ' → <b>' + num(v1) + '</b>' : '') + ' ' + esc(sats) +
+          ' · jumlah ' + rpD(j0) + (Math.abs(j1 - j0) > 0.004 ? ' → <b>' + rpD(j1) + '</b> (' + (j1 > j0 ? '+' : '−') + rpD(Math.abs(j1 - j0)) + ')' : '') + ' excl. PPN' +
+          (sk ? '<br><span class="t-warn">' + sk + ' surat jalan belum punya harga — dilewati untuk naik/turun harga.</span>' : '') + '</div>';
+      } }
+    ],
+    onSave: x => {
+      if (!x.hm && !x.vm && !x.tm && !x.km) { toast('Pilih minimal satu kolom yang diubah', 'err'); return false; }
+      if (['add', 'pct'].includes(x.hm) && !(+x.hv)) { toast('Isi nilai kenaikan / penurunan harga', 'err'); return false; }
+      if (x.hm === 'set' && (x.hv === '' || x.hv == null)) { toast('Isi harga baru, atau pilih "Kosongkan"', 'err'); return false; }
+      if (x.vm === 'set' && !(+x.vv > 0)) { toast('Volume baru wajib lebih dari 0', 'err'); return false; }
+      if (x.vm === 'add' && !(+x.vv)) { toast('Isi nilai tambah / kurang volume', 'err'); return false; }
+      if (x.tm === 'set' && !x.tv) { toast('Isi tanggal baru', 'err'); return false; }
+      if (x.tm === 'shift' && !(+x.ts)) { toast('Isi jumlah hari pergeseran', 'err'); return false; }
+      const refs2 = pjRefs(sel);
+      const res = refs2.map(r => ({ r, n: pjBulkRow(r, x) }));
+      const bad = res.find(z => !(+z.n.o.ton > 0) || (z.n.o.harga != null && +z.n.o.harga < 0));
+      if (bad) { toast('Surat jalan ' + (bad.r.r.no || '') + ' jadi ' + (+bad.n.o.ton > 0 ? 'harga minus' : 'volume ≤ 0') + ' — periksa nilainya', 'err'); return false; }
+      const docs = new Map();
+      res.forEach(z => { z.r.it.sj[z.r.j] = z.n.o; docs.set(z.r.pid, z.r.p); });
+      docs.forEach((p, pid) => { (p.items || []).forEach(it => (it.sj || []).sort((a, b) => String(a.tgl).localeCompare(String(b.tgl)) || String(a.no).localeCompare(String(b.no), 'id', { numeric: true }))); save('proj', p, pid); });
+      toast(res.length + ' surat jalan diperbarui' + (docs.size > 1 ? ' di ' + docs.size + ' SO' : ''));
+      done();
+    }
+  });
+}
+async function pjBulkDel(sel, done) {
+  const refs = pjRefs(sel); if (!refs.length) return;
+  if (!await confirmBox('Hapus ' + refs.length + ' surat jalan?', 'Surat jalan ' + refs.slice(0, 5).map(r => r.r.no || '-').join(', ') + (refs.length > 5 ? ' dan ' + (refs.length - 5) + ' lainnya' : '') + ' akan dihapus dari kartu project. Progress & nilai SO ikut berkurang.', 'Hapus ' + refs.length + ' surat jalan')) return;
+  const docs = new Map();
+  refs.sort((a, b) => b.j - a.j).forEach(r => { r.it.sj.splice(r.j, 1); docs.set(r.pid, r.p); });
+  docs.forEach((p, pid) => save('proj', p, pid));
+  toast(refs.length + ' surat jalan dihapus');
+  done();
 }
 
 /* ---------- form project / SO ---------- */

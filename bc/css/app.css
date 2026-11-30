@@ -679,3 +679,18 @@ details.devrab > .tbl { margin-top: 6px; }
 .note.stokupd { display: flex; align-items: flex-start; gap: 10px; line-height: 1.55; }
 .note.stokupd > .ic { flex: none; width: 18px; height: 18px; margin-top: 2px; }
 .note.stokupd small { opacity: .8; }
+/* Kartu Project — pilih banyak surat jalan + ubah massal */
+.tbl th.pck, .tbl td.pck { width: 38px; padding-left: 10px; padding-right: 4px; text-align: center; }
+label.pck { display: inline-grid; place-items: center; width: 26px; height: 26px; margin: -4px 0; border-radius: 6px; cursor: pointer; }
+label.pck:hover { background: var(--blue-soft); }
+label.pck input { width: 16px; height: 16px; margin: 0; accent-color: var(--blue); cursor: pointer; }
+.tbl tr[data-sel] td { background: #eaf2fc; }
+.tbl tr[data-sel]:hover td { background: #e1ecfa; }
+.pjbulk { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pjbulk[hidden] { display: none; }
+.pjbulk .pjbn { font-weight: 600; font-size: 13px; color: var(--navy); }
+.pjbulk .pjbs { font-size: 12.5px; color: var(--muted); margin-right: 4px; }
+.pjbulk.pjtop { position: sticky; top: 8px; z-index: 5; margin: 0 0 10px; padding: 9px 12px; border-radius: 11px; background: #fff; border: 1px solid #cfe0f5; box-shadow: 0 6px 18px rgba(20, 54, 95, .12); animation: pjbin .2s var(--ease); }
+.mfoot .pjbulk { padding: 4px 10px 4px 12px; border-radius: 10px; background: var(--blue-soft); border: 1px solid #d5e4f6; animation: pjbin .2s var(--ease); }
+@keyframes pjbin { from { opacity: 0; transform: translateY(4px); } }
+@media (max-width: 760px) { .mfoot.hasbulk .pjbulk { flex: 1 1 100%; } .pjbulk .pjbs { flex: 1 1 100%; order: 1; margin: 0; } .pjbulk .btn { order: 2; } }
