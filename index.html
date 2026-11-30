@@ -3570,7 +3570,7 @@ function setBc(b) {
   S.unit.bc = S.bc; // Unit & Stok ikut basecamp terpilih
   try { if (typeof PJ !== 'undefined' && PJ) { PJ.bc = S.bc; LS.set('pj.bc', S.bc); } } catch {}
 }
-function bcSrc() { return '/bc/?bc=' + encodeURIComponent(S.bc || '*') + '#/' + S.bcr; }
+function bcSrc() { return '/bc/?bc=' + encodeURIComponent(S.bc || '*') + '&v=' + BUILD + '#/' + S.bcr; } // &v= : versi baru selalu memuat /bc/ terbaru (bukan cache)
 function vKartu() {
   if (S.bc && !BC_OK(S.bc)) return `<div class="card pad"><h2>Nama basecamp tidak didukung</h2><p class="muted">Kartu Operasional hanya untuk nama basecamp berhuruf/angka (boleh spasi, titik, minus). Pilih basecamp lain di menu kiri.</p></div>`;
   return `<div class="bcwrap"><iframe id="bcf" class="bcf" title="Kartu Operasional ${esc(bcLabel())}" data-bc="${esc(S.bc || '*')}" src="${esc(bcSrc())}"></iframe></div>`;
@@ -3662,7 +3662,7 @@ const KCH = {
 };
 
 // Virtual Work AHG — reminder, global chat (+ whisper), task (+ rutin mingguan) dan kasbon tim. Data di Supabase (proyek ahg-produksi), sinkron real time.
-const BUILD = '20261130-182512';
+const BUILD = '20261130-182645';
 const SB_URL = 'https://herltzublcqpbgyxbbyp.supabase.co', SB_KEY = 'sb_publishable_FMSC0iqDRLsRXtvTtZX0Ow_piPi5bli'; // public key; tables closed, only ahg_* functions
 // File → Google Drive yulius.krisnawan (folder "AHG Produksi", 5 GiB) lewat Edge Function ahg-file: cek login, buka sesi upload Drive
 // (browser kirim byte langsung ke Google), unduh diproksikan per 8 MiB. Cadangan saat Drive terputus: Supabase Storage (bucket ahg-files).
