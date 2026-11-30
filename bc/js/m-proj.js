@@ -62,7 +62,7 @@ MODS.proj = {
           const [id, i, j] = tr.dataset.row.split('|');
           if (j !== undefined) sjForm(id, +i, +j); else pjDetail(id);
         });
-        $$('[data-addso]', el).forEach(b => b.onclick = e => { e.stopPropagation(); const p = get(b.dataset.addso); pjForm(null, p ? { nama: p.nama, unit: p.unit, cust: p.cust, ppn: p.ppn } : {}); });
+        $$('[data-addso]', el).forEach(b => b.onclick = e => { e.stopPropagation(); const p = get(b.dataset.addso); pjForm(null, p ? { nama: p.nama, unit: p.unit, cust: p.cust, ppn: p.ppn, _bc: p._bc || '' } : {}); }); // Semua Basecamp: SO baru ikut basecamp project-nya
         $$('[data-newp]', el).forEach(b => b.onclick = () => pjForm());
         if (s.tab === 'sj') pjSelBind(el, $('[data-pjbar]', el), PJSEL, () => { PJSEL.clear(); refreshView(); });
       }
@@ -345,6 +345,7 @@ function pjMatOpts(unit) {
   try { products(unit || 'AMP').forEach(p => s.add(p.n)); } catch { }
   return [...s];
 }
+const pjMgBcs = () => typeof window.mgBcs === 'function' ? window.mgBcs() : null; // daftar basecamp saat mode Semua Basecamp
 function pjForm(d, pre) {
   const st = stateOf('proj', {});
   const prodSO = all('prod').filter(x => x.status !== 'Batal' && !all('proj').some(p => p.so === x.no));
@@ -355,8 +356,9 @@ function pjForm(d, pre) {
     title: d ? 'Ubah ' + d.so : 'Project / SO Baru', sub: 'Satu kartu = satu Sales Order. Beberapa SO bisa berada di project (paket) yang sama.', wide: true, value: v,
     onDelete: d ? () => remove(d.id) : null,
     fields: [
+      { k: '_bc', label: 'Basecamp', type: 'select', req: true, full: true, empty: '— Pilih basecamp —', show: () => !d && !!pjMgBcs(), opts: () => pjMgBcs() || [] },
       { k: 'fromso', label: 'Ambil dari SO Produksi (opsional)', type: 'select', full: true, show: () => !d && prodSO.length > 0, empty: '— Isi manual —', opts: () => prodSO.map(x => ({ v: x.id, t: soLabel(x) })),
-        onChange: x => { const p = get(x.fromso); if (!p) return; Object.assign(x, { so: p.no, nama: x.nama || p.proyek, unit: p.unit, tgl: p.tgl, cust: custName(p.cust), items: [{ mat: p.produk, vol: p.vol, sat: p.sat, harga: p.harga }] }); } },
+        onChange: x => { const p = get(x.fromso); if (!p) return; Object.assign(x, { _bc: p._bc || x._bc, so: p.no, nama: x.nama || p.proyek, unit: p.unit, tgl: p.tgl, cust: custName(p.cust), items: [{ mat: p.produk, vol: p.vol, sat: p.sat, harga: p.harga }] }); } },
       { k: 'so', label: 'No. SO', req: true, ph: 'mis. AMP-SOA26110004', valid: (val, x) => all('proj').some(p => p.so.trim().toLowerCase() === String(val).trim().toLowerCase() && (!d || p.id !== d.id)) ? 'No. SO ' + val + ' sudah punya kartu project' : '' },
       { k: 'tgl', label: 'Tanggal SO', type: 'date' },
       { k: 'nama', label: 'Nama project / paket', type: 'list', req: true, full: true, ph: 'mis. Paket Payaman-Windusari', opts: () => [...new Set(all('proj').map(p => p.nama))] },
@@ -378,6 +380,7 @@ function pjForm(d, pre) {
         items: items.map(i => ({ mat: String(i.mat).trim(), vol: +i.vol || 0, sat: i.sat || PJ_SAT[x.unit] || 'Ton', harga: +i.harga || 0, sj: i.sj || [] })), // baris lama membawa surat jalannya
         src: d ? d.src || '' : ''
       };
+      if (!d && x._bc && pjMgBcs()) data._bc = x._bc; // mode Semua Basecamp: langsung ke basecamp tujuan, tanpa dialog tambahan
       if (sum(old, o => (o.sj || []).length) > sum(data.items, i => i.sj.length)) { toast('Campuran yang dihapus masih punya surat jalan — hapus surat jalannya dulu', 'err'); return false; }
       const id = save('proj', data, d && d.id);
       toast('Kartu project ' + data.so + ' tersimpan');

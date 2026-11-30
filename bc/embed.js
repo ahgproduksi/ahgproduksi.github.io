@@ -101,7 +101,11 @@
      S.docs diganti gabungan dokumen tiap basecamp (data._bc = basecamp asal); tabel diberi kolom Basecamp;
      simpan/ubah/hapus dikirim ke basecamp pemilik data, data baru menanyakan basecamp tujuan. */
   const MERGE = { stok: 1, prod: 1, proj: 1, cust: 1, jadwal: 1, bahan: 1, mt: 1, bppb: 1, mp: 1, mkt: 1, dev: 1 };
-  const MG = { on: false, ver: -1, last: '', bc: '', bcAt: 0, pend: 0, wait: [], asking: false };
+  const MG = { on: false, ver: -1, last: '', bc: '', bcAt: 0, pend: 0, wait: [], asking: false, after: [] };
+  window.mgBcs = () => MG.on ? R0.bcs.filter(b => R0.data[b]) : null; // form data baru bisa langsung memilih basecamp
+  // kartu detail yang dibuka setelah simpan menunggu pilihan basecamp — jangan menutupi dialog "Simpan ke Basecamp"
+  const detail0 = window.detail;
+  window.detail = o => { if (MG.asking) { MG.after.push(o); return { close() { }, body: document.createElement('div'), foot: document.createElement('div') }; } return detail0(o); };
   R0.ver = 0;
   function mergeDocs() {
     const M = new Map();
@@ -177,12 +181,13 @@
       openForm({
         title: 'Simpan ke Basecamp', sub: n > 1 ? n + ' data baru' : 'Data baru ini milik basecamp mana?', small: true, value: { bc: MG.bc || '' }, saveLabel: 'Simpan',
         fields: [{ k: 'bc', label: 'Basecamp', type: 'select', opts: R0.bcs.filter(b => R0.data[b]), req: true }],
-        onCancel: () => { MG.asking = false; MG.wait.filter(w => !w.done).forEach(w => { w.done = true; S.docs.delete(w.key); w.res(''); }); MG.wait = []; S.ver++; refill(); toast('Data baru tidak disimpan', 'err'); },
+        onCancel: () => { MG.asking = false; MG.after = []; MG.wait.filter(w => !w.done).forEach(w => { w.done = true; S.docs.delete(w.key); w.res(''); }); MG.wait = []; S.ver++; refill(); toast('Data baru tidak disimpan', 'err'); },
         onSave: x => {
           MG.asking = false; MG.bc = x.bc; MG.bcAt = Date.now();
           const ws = MG.wait.filter(w => !w.done); MG.wait = [];
           ws.forEach(w => { w.done = true; R0.data[x.bc].set(w.raw.id, w.raw); S.docs.set(w.key, Object.assign({}, w.raw, { id: w.key, _bc: x.bc, _oid: w.raw.id, data: Object.assign({}, w.raw.data, { _bc: x.bc }) })); sendPut(x.bc, { id: w.raw.id, kind: w.kind, data: w.raw.data, del: false }); w.res(x.bc); });
           S.ver++; refill(); toast('Tersimpan di Basecamp ' + x.bc);
+          const af = MG.after; MG.after = []; if (af.length) setTimeout(() => af.forEach(o => detail0(o)), 320);
         }
       });
     }, 30);
