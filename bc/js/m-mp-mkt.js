@@ -7,7 +7,7 @@ MODS.mp = {
   title: 'Man Power', icon: 'mp', desc: 'Data pekerja: jabatan, kontak, domisili; gaji terkunci kata sandi',
   leave() { GAJI.map = null; GAJI.pin = ''; },
   render(root) {
-    const st = stateOf('mp', { unit: '', q: '', status: 'Aktif' });
+    const st = stateOf('mp', { unit: '', q: '', status: '' });
     st.umum = true;
     const ctl = page(root, {
       key: 'mp', st, report: mpReport,
@@ -93,7 +93,7 @@ const MKT_ST = ['Prospek', 'Penawaran', 'Negosiasi', 'Menang', 'Kalah'];
 MODS.mkt = {
   title: 'Marketing', icon: 'mkt', desc: 'Prospek proyek ke depan: customer, produk, volume, dan estimasi omzet',
   render(root) {
-    const st = stateOf('mkt', { unit: '', q: '', status: '', tab: 'prospek', month: curMonth(), kat: '' });
+    const st = stateOf('mkt', { unit: '', q: '', status: '', tab: 'prospek', month: '', kat: '' });
     if (!JXON()) st.tab = 'prospek';
     const jxTab = s => JXON() && (s.tab === 'sph' || s.tab === 'analisa');
     return page(root, {

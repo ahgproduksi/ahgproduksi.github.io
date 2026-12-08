@@ -2,7 +2,11 @@
 'use strict';
 const MODS = {};
 const ST = {};
-function stateOf(k, def) { if (!ST[k]) ST[k] = Object.assign({}, def, lsGet(LSP + 'st.' + k, {})); return ST[k]; }
+// tampilan awal = semua data: dari simpanan hanya tab/tampilan yang dipulihkan; filter unit hanya bila kartu wajib memilih unit (default unit terisi)
+function stateOf(k, def) {
+  if (!ST[k]) { const sv = lsGet(LSP + 'st.' + k, {}) || {}, keep = {}; if (sv.tab) keep.tab = sv.tab; if (sv.view) keep.view = sv.view; if (def && def.unit && sv.unit) keep.unit = sv.unit; ST[k] = Object.assign({}, def, keep); }
+  return ST[k];
+}
 const persist = k => lsSet(LSP + 'st.' + k, { tab: ST[k].tab, unit: ST[k].unit, view: ST[k].view });
 // penanda basecamp di judul kartu (hanya di ahgproduksi.github.io/bc/, tiap basecamp punya warna sendiri)
 const BC_TONE = { Bawen: '#1f5fae', 'Bugel-Klontong': '#0f8a6a', Tempuran: '#b8641a', Jogoresan: '#7a4fc2' };

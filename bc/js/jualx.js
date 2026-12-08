@@ -105,7 +105,7 @@ function jxSpan(a, b) {
   return A.getDate() + '–' + tgl(b);
 }
 function jxPerInit(s) {
-  if (!JX_PER.some(p => p[0] === s.per)) s.per = lsGet(LSP + 'jxper', '') || (s.month === '' ? 'semua' : 'bulan');
+  if (!JX_PER.some(p => p[0] === s.per)) s.per = s.month ? 'bulan' : 'semua'; // tampilan awal = semua periode
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s.ref || '')) s.ref = s.month && s.month !== curMonth() ? s.month + '-01' : today();
 }
 function jxRange(s) {

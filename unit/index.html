@@ -2994,7 +2994,7 @@ const PJ_JAMS = Array.from({ length: 48 }, (_, i) => String(i >> 1).padStart(2, 
 const PJ = { init: 0, bc: '', m: '', u: '', w: 0, empty: 1, exp: { scope: 'month', d: '', m: '', w: 1, bc: '', u: '', empty: 0 } };
 function pjInit() { // LS / today() baru ada setelah app.js dimuat
   if (PJ.init) return; PJ.init = 1;
-  const bc = LS.get('pj.bc'); PJ.bc = bc != null ? bc : pjDefBc(); PJ.m = today().slice(0, 7); PJ.empty = LS.get('pj.empty') !== '0';
+  PJ.bc = ''; // tampilan awal = semua basecamp PJ.m = today().slice(0, 7); PJ.empty = LS.get('pj.empty') !== '0';
 }
 const pjDefBc = () => basecamps().find(b => /^bugel/i.test(b)) || basecamps()[0] || '';
 const pjOrd = u => { const i = PJ_ORD.indexOf(u); return i < 0 ? 9 : i; };
@@ -3663,7 +3663,7 @@ const KCH = {
 };
 
 // Virtual Work AHG — reminder, global chat (+ whisper), task (+ rutin mingguan) dan kasbon tim. Data di Supabase (proyek ahg-produksi), sinkron real time.
-const BUILD = '20261208-122133';
+const BUILD = '20261208-125911';
 const SB_URL = 'https://herltzublcqpbgyxbbyp.supabase.co', SB_KEY = 'sb_publishable_FMSC0iqDRLsRXtvTtZX0Ow_piPi5bli'; // public key; tables closed, only ahg_* functions
 // File → Google Drive yulius.krisnawan (folder "AHG Produksi", 5 GiB) lewat Edge Function ahg-file: cek login, buka sesi upload Drive
 // (browser kirim byte langsung ke Google), unduh diproksikan per 8 MiB. Cadangan saat Drive terputus: Supabase Storage (bucket ahg-files).
@@ -3732,7 +3732,7 @@ const S = {
   unit: { cat: 'produksi', p: 'month', ref: today(), from: '', to: '', bc: '', u: '', mk: '', q: '' },
   cash: { cat: '', p: 'month', ref: today(), from: '', to: '', q: '', who: '' },
   rep: null, sync: { busy: false, again: false, at: null, err: '' }, dlg: null,
-  bc: LS.get('bc.sel') ?? '', bcr: '' // basecamp terpilih ('' = semua) + kartu operasional aktif (src/kartu.js)
+  bc: '', bcr: '' // basecamp terpilih ('' = semua; tampilan awal selalu Semua Basecamp) + kartu operasional aktif (src/kartu.js)
 };
 S.unit.bc = S.bc; // halaman Unit mengikuti basecamp terpilih
 const isAdmin = () => S.me?.role === 'admin';

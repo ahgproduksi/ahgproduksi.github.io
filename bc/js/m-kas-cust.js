@@ -14,7 +14,7 @@ function terbilang(n) {
 MODS.kas = {
   title: 'Cash Flow Unit', icon: 'kas', desc: 'Uang masuk & keluar, invoice, piutang customer, dan hutang supplier',
   render(root) {
-    const st = stateOf('kas', { tab: 'ringkas', q: '', month: curMonth() });
+    const st = stateOf('kas', { tab: 'ringkas', q: '', month: '' });
     st.units = false;
     return page(root, {
       key: 'kas', st, report: s => s.tab === 'jx' ? jxKasReport(s) : kasReport(s),

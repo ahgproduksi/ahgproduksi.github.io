@@ -5,7 +5,7 @@
 MODS.stok = {
   title: 'Stok Material', icon: 'stok', desc: 'Saldo & mutasi material per unit, terpotong otomatis oleh produksi',
   render(root) {
-    const st = stateOf('stok', { tab: 'saldo', unit: 'AMP', q: '', month: curMonth() });
+    const st = stateOf('stok', { tab: 'saldo', unit: '', q: '', month: '' });
     return page(root, {
       key: 'stok', st, report: stokReport,
       tabs: [{ k: 'saldo', t: 'Saldo Stok' }, { k: 'mutasi', t: 'Kartu Mutasi' }],
@@ -199,7 +199,7 @@ MODS.prod = {
   title: 'Produksi', icon: 'prod', desc: 'Sales Order / Work Order per proyek, BOM jobmix memotong stok otomatis',
   render(root) {
     const ux = UXON(); // tab "Input Produksi Unit" = ruang kerja Unit Virtual Work AHG (hanya di ahgproduksi.github.io/bc/, bc-src/unitx.js)
-    const st = stateOf('prod', { tab: ux ? 'unit' : 'so', unit: '', q: '', month: curMonth() });
+    const st = stateOf('prod', { tab: ux ? 'unit' : 'so', unit: '', q: '', month: '' });
     if (ux) UNITX.applyWant(st); else if (st.tab === 'unit') st.tab = 'so';
     return page(root, {
       key: 'prod', st, report: s => s.tab === 'unit' && UXON() ? UNITX.exp(s, 'pdf') : s.tab === 'jmf' && typeof jobmixReport === 'function' ? jobmixReport(s) : prodReport(s),
@@ -443,7 +443,7 @@ async function prodReport(s) {
 MODS.jual = {
   title: 'Penjualan', icon: 'jual', desc: 'Pengiriman ke proyek internal PT. AHG dan retail, nilai jual, HPP BUASO, profit',
   render(root) {
-    const st = stateOf('jual', { tab: 'rekap', unit: '', q: '', month: curMonth(), jenis: '' });
+    const st = stateOf('jual', { tab: 'rekap', unit: '', q: '', month: '', jenis: '' });
     const jx = JXON(), kg = typeof kegOn === 'function' && kegOn();
     if (jx && !st.jxSeen) { st.jxSeen = 1; if (!all('kirim').length) st.tab = 'jx'; } // basecamp tanpa catatan pengiriman → langsung ke rekap sheet
     if (!jx && st.tab === 'jx') st.tab = 'rekap';
