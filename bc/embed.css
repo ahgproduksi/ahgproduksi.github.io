@@ -112,3 +112,6 @@ td.skact{white-space:nowrap;text-align:right}td.skact .btn,td.skact .ibtn{margin
 .astgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px}.astgrid .card{margin:0}
 .kpis.astk{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
 @media (max-width:760px){.astbar{display:grid;grid-template-columns:1fr 1fr;gap:6px}.astbar .sbox,.astbar [data-areset]{grid-column:1/-1}.astbar select{max-width:none;width:100%;font-size:12.5px;padding:0 6px}.kpis.astk .kpi b{font-size:18px}}
+/* Kartu Aset › Ringkasan Aktiva & Daftar Aktiva (aktiva tetap fiskal) */
+.falink{margin-top:14px;padding-top:10px;border-top:1px solid #e2e8f0}.falink h4{margin:0 0 6px;font-size:13px;color:#1f5fae}
+.astcard .tbl td small .chip{margin-top:2px}
