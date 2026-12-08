@@ -2,9 +2,9 @@
 'use strict';
 const MODS = {};
 const ST = {};
-// tampilan awal = semua data: dari simpanan hanya tab/tampilan yang dipulihkan; filter unit hanya bila kartu wajib memilih unit (default unit terisi)
+// tampilan awal = tab default + semua data: dari simpanan hanya mode tampilan yang dipulihkan; filter unit hanya bila kartu wajib memilih unit (default unit terisi)
 function stateOf(k, def) {
-  if (!ST[k]) { const sv = lsGet(LSP + 'st.' + k, {}) || {}, keep = {}; if (sv.tab) keep.tab = sv.tab; if (sv.view) keep.view = sv.view; if (def && def.unit && sv.unit) keep.unit = sv.unit; ST[k] = Object.assign({}, def, keep); }
+  if (!ST[k]) { const sv = lsGet(LSP + 'st.' + k, {}) || {}, keep = {}; if (sv.view) keep.view = sv.view; if (def && def.unit && sv.unit) keep.unit = sv.unit; ST[k] = Object.assign({}, def, keep); }
   return ST[k];
 }
 const persist = k => lsSet(LSP + 'st.' + k, { tab: ST[k].tab, unit: ST[k].unit, view: ST[k].view });
