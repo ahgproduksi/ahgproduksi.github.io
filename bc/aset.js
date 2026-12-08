@@ -337,7 +337,7 @@ async function astReport(st) {
 }
 
 MODS.aset = {
-  title: 'Asset Alat dan Kendaraan', icon: 'aset', desc: 'Daftar kendaraan, alat berat, dan aval PT. Armada Hada Graha: kondisi, lokasi, BPKB, pajak & STNK, usulan dijual — semua bisa difilter',
+  title: 'Asset Alat dan Kendaraan', icon: 'aset', desc: 'Daftar kendaraan, alat berat, dan aval PT. Armada Hada Graha',
   render(root) {
     const st = stateOf('aset', AST_DEF);
     if (!AST_FK[st.tab]) st.tab = 'semua';
