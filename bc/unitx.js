@@ -15,7 +15,7 @@ var UNITX = (function () {
   function rows(s, all) {
     return (call('unitRows', all ? '*' : bcName()) || [])
       .filter(r => (!s.unit || r.unit === s.unit) && (!s.month || String(r.date).startsWith(s.month)) && qMatch(s.q, r.unit, r.nama, r.size, r.note, r.owner, r.basecamp))
-      .sort((a, b) => String(b.date).localeCompare(String(a.date)) || (b.created || 0) - (a.created || 0));
+      .sort((a, b) => Math.max(+b.updated || 0, +b.created || 0) - Math.max(+a.updated || 0, +a.created || 0) || String(b.date).localeCompare(String(a.date))); // input / ubahan terbaru paling atas
   }
   function totals(l, by) {
     const m = new Map();

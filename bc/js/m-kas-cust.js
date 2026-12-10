@@ -71,6 +71,7 @@ function kasHtml(s) {
     let run = 0; const open = s.month ? sum(ks.filter(k => k.tgl < s.month + '-01'), k => k.arah === 'masuk' ? +k.jumlah : -k.jumlah) : 0;
     run = open;
     const rows = ks.filter(k => inMonth(k.tgl, s.month)).map(k => (run += k.arah === 'masuk' ? +k.jumlah : -k.jumlah, Object.assign({ run }, k))).filter(k => qMatch(s.q, k.kat, k.ket, k.pihak, k.metode)).reverse();
+    byNewest(rows); // input terbaru di atas (saldo tiap baris tetap saldo berjalan menurut tanggal)
     return '<div class="note">Saldo awal ' + monthLabel(s.month) + ': <b>' + rp(open) + '</b> · Saldo akhir: <b>' + rp(run) + '</b></div><section class="card">' + table([
       { t: 'Tanggal', f: k => tgl(k.tgl) }, { t: 'Uraian', f: k => '<b>' + esc(k.ket || k.kat) + '</b><small>' + esc(k.kat) + (k.ohUnit ? ' · ' + esc(k.ohUnit) + (k.ohItem ? ' · ' + esc(k.ohItem) : '') : '') + (k.inv ? ' · ' + esc((get(k.inv) || {}).no || '') : '') + (k.hutang ? ' · hutang ' + esc((get(k.hutang) || {}).pihak || '') : '') + '</small>', raw: true },
       { t: 'Pihak', f: k => k.pihak || (k.inv ? custName((get(k.inv) || {}).cust) : '-') }, { t: 'Metode', f: k => k.metode || '-' },
@@ -269,7 +270,7 @@ MODS.cust = {
       on: { add: () => custForm() },
       filter: s => periodBar(s, 'cust', (JXON() ? '<select data-fk="aktif" title="Asal customer"><option value="">Semua customer</option><option value="jx"' + (s.aktif === 'jx' ? ' selected' : '') + '>Ada penjualan di rekap sheet</option><option value="pi"' + (s.aktif === 'pi' ? ' selected' : '') + '>Memiliki piutang</option></select>' : '') + '<select data-fk="jenis"><option value="">Semua jenis</option><option' + (s.jenis === 'Internal' ? ' selected' : '') + '>Internal</option><option' + (s.jenis === 'Eksternal' ? ' selected' : '') + '>Eksternal</option></select>'),
       body: s => {
-        const rows = custList().filter(c => (!s.jenis || c.jenis === s.jenis) && qMatch(s.q, c.nama, c.pic, c.ktp, c.npwp, c.alamat, c.wa)).map(c => Object.assign(c, custStats(c.id)))
+        const rows = byNewest(custList().filter(c => (!s.jenis || c.jenis === s.jenis) && qMatch(s.q, c.nama, c.pic, c.ktp, c.npwp, c.alamat, c.wa))).map(c => Object.assign(c, custStats(c.id)))
           .filter(c => !s.aktif || (s.aktif === 'jx' ? JXON() && (jxByCust()[c.id] || []).length : c.piutang > 0));
         return (JXON() ? '<div class="note">' + ic('cust') + 'Customer eksternal (retail) dan internal (proyek HO PT. AHG) juga diambil dari rekap sheet penjualan — penjualan & piutangnya ikut dihitung. Gunakan filter jenis untuk memisahkan.</div>' : '') +
           '<div class="kpis">' + kpi('Jumlah customer', rows.length, JXON() ? rows.filter(c => c.jenis === 'Eksternal').length + ' eksternal · ' + rows.filter(c => c.jenis === 'Internal').length + ' internal' : '') + kpi('Repeat order', rows.filter(c => c.order > 1).length, 'lebih dari 1 SO') + kpi('Total penjualan', rpS(sum(rows, 'jual'))) + kpi('Total piutang', rpS(sum(rows, 'piutang')), '', sum(rows, 'piutang') ? 'warn' : '') + '</div>' +
@@ -395,7 +396,7 @@ function jadwalHtml(s) {
   if (s.tab === 'list') return '<section class="card">' + table([
     { t: 'Tanggal', f: j => tgl(j.tgl) + (j.jam ? ' ' + j.jam : '') }, { t: 'Unit', f: j => unitChip(j.unit), raw: true }, { t: 'Proyek / Customer', f: j => '<b>' + esc(j.proyek) + '</b><small>' + esc(custName(j.cust)) + '</small>', raw: true },
     { t: 'Produk', f: j => j.produk }, { t: 'Volume', f: j => num(j.vol) + ' ' + (j.sat || satU(j.unit)), num: true }, { t: 'Armada', f: j => j.armada || '-' }, { t: 'SO / WO', f: j => (get(j.so) || {}).no || '-' }, { t: 'Status', f: j => stChip(j.status || 'Rencana'), raw: true }
-  ], rows, { click: true, empty: 'Belum ada jadwal pada bulan ini.', emptyIcon: 'jadwal' }) + '</section>';
+  ], byNewest(rows.slice()), { click: true, empty: 'Belum ada jadwal pada bulan ini.', emptyIcon: 'jadwal' }) + '</section>';
   const start = weekOf(first)[0];
   const cells = [];
   for (let d = start; cells.length < 42; d = addDays(d, 1)) { cells.push(d); if (cells.length % 7 === 0 && d >= last) break; }

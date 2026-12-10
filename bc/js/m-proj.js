@@ -36,7 +36,9 @@ function pjStatus(p, its) {
 const pjTone = s => ({ Selesai: 'ok', Berjalan: 'info', 'Belum kirim': 'warn', Batal: 'mute' }[s] || '');
 const pjChip = s => chip(s, pjTone(s));
 const pjPpnPct = p => p.ppn == null || p.ppn === '' ? 11 : +p.ppn;
-function pjAll() { return all('proj').sort((a, b) => String(a.nama).localeCompare(String(b.nama), 'id') || String(a.so).localeCompare(String(b.so))); }
+// terbaru dulu: SO yang terakhir ditambahkan / diubah paling atas; waktu simpan sama (sinkron sheet) → aktivitas terakhir (SJ / tanggal SO)
+const pjLast = p => (p.items || []).reduce((m, it) => (it.sj || []).reduce((a, x) => x.tgl > a ? x.tgl : a, m), String(p.tgl || ''));
+function pjAll() { return byNewest(all('proj'), (a, b) => pjLast(b).localeCompare(pjLast(a)) || String(b.so).localeCompare(String(a.so))); }
 function pjRows(s) {
   return pjAll().filter(p => (!s.unit || p.unit === s.unit) && qMatch(s.q, p.so, p.nama, p.cust, (p.items || []).map(i => i.mat).join(' '), (p.items || []).map(i => (i.sj || []).map(x => x.no).join(' ')).join(' ')))
     .map(p => Object.assign(p, { _s: pjStat(p) })).filter(p => !s.fs || p._s.status === s.fs);
@@ -89,8 +91,8 @@ function pjKpis(rows) {
 function pjListHtml(s) {
   const rows = pjRows(s);
   if (!rows.length) return pjKpis(rows) + '<section class="card">' + table([], [], { empty: all('proj').length ? 'Tidak ada project yang cocok dengan filter.' : 'Belum ada project. Buat project baru sesuai SO, lalu catat surat jalan pengirimannya.', emptyIcon: 'proj', emptyAct: '<button class="btn pri" data-newp>' + ic('plus') + 'Project / SO Baru</button>' }) + '</section>';
-  const grp = groupBy(rows, p => p.nama || '-');
-  return pjKpis(rows) + Object.entries(grp).map(([nama, ps]) => {
+  const grp = new Map(); rows.forEach(p => { const k = p.nama || '-'; if (!grp.has(k)) grp.set(k, []); grp.get(k).push(p); }); // urutan project = SO terbarunya
+  return pjKpis(rows) + [...grp].map(([nama, ps]) => {
     const vol = sum(ps, p => p._s.vol), kirim = sum(ps, p => p._s.kirim), grand = sum(ps, p => p._s.grand);
     const lines = ps.flatMap(p => (p.items || []).map((it, i) => ({ id: p.id, p, it, x: p._s.its[i], first: i === 0 })));
     return '<section class="card pjcard"><div class="chead"><div><span class="ptile sm">' + ic('proj') + '</span><div><h3>' + esc(nama) + '</h3><div class="cmeta">' +
@@ -113,7 +115,7 @@ function pjSjList(s) {
     if (!inMonth(x.tgl, s.month) || !qMatch(s.q, x.no, p.so, p.nama, it.mat, x.ket)) return;
     out.push({ id: p.id + '|' + i + '|' + j, p, it, x, tgl: x.tgl, jml: (+x.ton || 0) * (+x.harga || 0) });
   })));
-  return out.sort((a, b) => String(b.tgl).localeCompare(String(a.tgl)) || String(b.x.no).localeCompare(String(a.x.no)));
+  return out.sort((a, b) => newer(a.p, b.p) || String(b.tgl).localeCompare(String(a.tgl)) || String(b.x.no).localeCompare(String(a.x.no), 'id', { numeric: true }));
 }
 function pjSjHtml(s) {
   const rows = pjSjList(s);

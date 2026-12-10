@@ -174,7 +174,9 @@ const AST_SK = {
 function astSort(rows, st) {
   const k = st.sort || astDefSort(st), f = AST_SK[k] || AST_SK.no, dir = st.dir === -1 ? -1 : 1;
   const cmp = (a, b) => Array.isArray(a) ? (a[0] - b[0]) || (a[1] - b[1]) : typeof a === 'number' ? a - b : String(a).localeCompare(String(b), 'id', { numeric: true });
-  return rows.slice().sort((a, b) => dir * cmp(f(a), f(b)) || cmp(AST_SK.no(a), AST_SK.no(b)));
+  // urutan bawaan (kolom belum diklik): data yang terakhir ditambahkan / diubah paling atas; tab Surat tetap jatuh tempo terdekat
+  const baru = !st.sort && st.tab !== 'surat';
+  return rows.slice().sort((a, b) => (baru ? newer(a, b) : 0) || dir * cmp(f(a), f(b)) || cmp(AST_SK.no(a), AST_SK.no(b)));
 }
 const astTh = (st, k, t) => { const on = (st.sort || astDefSort(st)) === k; return '<button type="button" class="asts' + (on ? ' on' : '') + '" data-asort="' + k + '">' + esc(t) + (on ? (st.dir === -1 ? ' ↓' : ' ↑') : '') + '</button>'; };
 

@@ -77,7 +77,7 @@ function stokMutasiBody(s, units) {
         let mv = [];
         units.forEach(u => stockMoves(u).forEach(x => mv.push(Object.assign({ unit: u }, x))));
         mv = mv.filter(x => inMonth(x.tgl, s.month) && qMatch(s.q, x.mat, x.ref, x.ket, x.jenis));
-        mv.sort((a, b) => String(b.tgl).localeCompare(String(a.tgl)));
+        byDateDesc(mv); // input / ubahan terbaru paling atas
         const jl = { masuk: 'Masuk', keluar: 'Keluar', produksi: 'Produksi', penyesuaian: 'Opname' };
         return '<section class="card">' + table([
           { t: 'Tanggal', f: x => tgl(x.tgl) }, { t: 'Unit', f: x => unitChip(x.unit), raw: true }, { t: 'Material', f: x => x.mat, cls: 'strong' },

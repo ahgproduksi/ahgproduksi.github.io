@@ -4,7 +4,7 @@
 'use strict';
 const JX_KAT = ['Eksternal', 'Internal'];
 const JX_ST = ['Penawaran', 'Negosiasi', 'Revisi', 'Proses', 'Selesai', 'Batal', 'Ditagihkan', 'Diterima'];
-const jxAll = () => memo('jx', () => all('jualx').filter(d => d.tipe !== 'analisa' && d.tipe !== 'info').sort((a, b) => String(b.tgl).localeCompare(String(a.tgl)) || (a.row || 0) - (b.row || 0)));
+const jxAll = () => memo('jx', () => byNewest(all('jualx').filter(d => d.tipe !== 'analisa' && d.tipe !== 'info'), (a, b) => String(b.tgl).localeCompare(String(a.tgl)) || (a.row || 0) - (b.row || 0)));
 // SPH prospek (data.prospek dari import.py: belum ada uang masuk / pengiriman, belum Selesai) dan SPH Batal bukan penjualan:
 // tidak masuk kartu Penjualan / Cash Flow / statistik Customer; tetap tampil di Marketing (Prospek Proyek + tab SPH)
 const jxReal = d => d.tipe !== 'order' || (!d.prospek && d.status !== 'Batal');
@@ -216,7 +216,7 @@ function jxVolPdf(R, acc, head) { const l = jxVolList(acc); if (!l.length) retur
 const jxTagih = () => memo('jxtg', () => jxAll().filter(d => d.tipe === 'tagih').sort((a, b) => String(a.tgl).localeCompare(String(b.tgl))));
 const jxInfo = () => memo('jxinfo', () => all('jualx').find(d => d.tipe === 'info') || null);
 const jxSales = () => memo('jxsales', () => jxAll().filter(d => d.tipe === 'order' && jxReal(d)).concat(typeof kegSales === 'function' ? kegSales() : [])
-  .sort((a, b) => String(jxDate(b)).localeCompare(String(jxDate(a))) || (a.row || 0) - (b.row || 0)));
+  .sort((a, b) => newer(a, b) || String(jxDate(b)).localeCompare(String(jxDate(a))) || (a.row || 0) - (b.row || 0)));
 // penjualan dari catatan pengiriman aplikasi (Catat Pengiriman) — ikut dijumlah di rekap semua basecamp
 function jxKirimRows() {
   return memo('jxkir', () => all('kirim').map(k => {
@@ -278,7 +278,7 @@ function jxTagihTable(x, all) {
       { t: 'Tagihan', f: t => rp(t.nilai), num: true }, { t: 'Terbayar', f: t => t.masuk ? rp(t.masuk) : '-', num: true }, { t: 'Potongan deposit', f: t => t.potong ? rp(t.potong) : '-', num: true },
       { t: 'Sisa', f: t => { const v = Math.max(0, t.nilai - t.masuk - (t.potong || 0)); return v > 0.5 ? '<b class="t-warn">' + rp(v) + '</b>' : '<span class="t-ok">Lunas</span>'; }, num: true, raw: true },
       { t: 'Keterangan', f: t => t.ket || '-', cls: 'wrap' }],
-    tg, { empty: 'Tidak ada periode tagihan pada rentang ini.', rowAttr: t => 'data-jx="' + esc(t.id) + '" class="click"' })
+    byDateDesc(tg.slice()), { empty: 'Tidak ada periode tagihan pada rentang ini.', rowAttr: t => 'data-jx="' + esc(t.id) + '" class="click"' })
       .replace('</table>', tg.length ? '<tfoot><tr><td></td><td class="tl">Total</td><td class="n">' + num(sum(tg, 'ton')) + '</td><td class="n">' + num(sum(tg, 'vol')) + '</td><td class="n">' + rp(sum(tg, 'nilai')) + '</td><td class="n">' + rp(sum(tg, 'masuk')) + '</td><td class="n">' + rp(sum(tg, 'potong')) + '</td><td class="n">' + rp(sum(tg, t => Math.max(0, t.nilai - t.masuk - (t.potong || 0)))) + '</td><td></td></tr></tfoot></table>' : '</table>') +
     (inf.ket ? '<div class="note" style="margin:10px 14px 14px">' + esc(inf.ket) + '</div>' : '') + '</section>';
 }

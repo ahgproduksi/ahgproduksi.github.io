@@ -90,7 +90,7 @@ function skRows(s) {
     if (s.bcf === 'ini' && !CFG.all && it.bc && it.bc !== BCN) return false;
     if (s.bcf && s.bcf !== 'ini' && s.bcf !== '*' && (it.bc || '') !== (s.bcf === '-' ? '' : s.bcf)) return false;
     return !q || [it.judul, it.nomor, it.kat, it.ket, it.name, it.bc, it.oleh].join(' ').toLowerCase().includes(q);
-  }).sort((a, b) => String(b.tgl || b.at || '').localeCompare(String(a.tgl || a.at || '')) || String(b.at).localeCompare(String(a.at)));
+  }).sort((a, b) => newer(a, b) || String(b.tgl || b.at || '').localeCompare(String(a.tgl || a.at || ''))); // upload / ubahan terbaru paling atas
 }
 const skKats = () => [...new Set(SKD.items.map(it => it.kat || 'Lainnya'))].sort((a, b) => a.localeCompare(b, 'id'));
 function skFilter(s) {

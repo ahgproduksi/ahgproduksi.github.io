@@ -69,7 +69,13 @@ const waShow = s => { const d = waNorm(s); return d ? '+' + d.slice(0, 2) + ' ' 
 const waLink = (s, text) => 'https://wa.me/' + waNorm(s) + (text ? '?text=' + encodeURIComponent(text) : '');
 const sum = (a, f) => a.reduce((t, x) => t + (+(typeof f === 'function' ? f(x) : x[f]) || 0), 0);
 const groupBy = (a, f) => a.reduce((m, x) => { const k = f(x); (m[k] = m[k] || []).push(x); return m; }, {});
-const byDateDesc = (a, k = 'tgl') => a.sort((x, y) => String(y[k] || '').localeCompare(String(x[k] || '')) || String(y._at || '').localeCompare(String(x._at || '')));
+/* urutan semua daftar: data yang terakhir ditambahkan / diubah paling atas (waktu simpan _at, lalu _cr);
+   data dengan waktu simpan sama (mis. hasil sinkron sheet sekaligus) → tanggal transaksi terbaru dulu */
+const TS_C = new Map();
+const tsOf = x => { const v = x ? x._at || x._cr || x.at || '' : ''; if (!v) return 0; if (typeof v === 'number') return v; let t = TS_C.get(v); if (t === undefined) { t = Date.parse(String(v).replace(' ', 'T').replace(/([+-]\d\d)$/, '$1:00')) || 0; TS_C.set(v, t); } return t; };
+const newer = (x, y) => tsOf(y) - tsOf(x);
+const byNewest = (a, tie) => a.sort((x, y) => newer(x, y) || (tie ? tie(x, y) : 0));
+const byDateDesc = (a, k = 'tgl') => byNewest(a, (x, y) => String(y[k] || '').localeCompare(String(x[k] || '')));
 const inMonth = (d, ym) => !ym || String(d || '').slice(0, 7) === ym;
 const debounce = (f, ms = 200) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => f(...a), ms); }; };
 const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } };

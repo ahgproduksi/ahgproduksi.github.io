@@ -143,7 +143,7 @@ function stockMoves(u) {
   const mv = [];
   all('stok').filter(d => d.unit === u).forEach(d => {
     const q = +d.qty || 0;
-    mv.push({ id: d.id, tgl: d.tgl, mat: d.mat, sat: d.sat, qty: d.jenis === 'masuk' ? q : d.jenis === 'keluar' ? -q : q, jenis: d.jenis, ref: d.ref || '', ket: d.ket || '', by: d._by, doc: d });
+    mv.push({ id: d.id, tgl: d.tgl, mat: d.mat, sat: d.sat, qty: d.jenis === 'masuk' ? q : d.jenis === 'keluar' ? -q : q, jenis: d.jenis, ref: d.ref || '', ket: d.ket || '', by: d._by, _at: d._at, doc: d });
   });
   all('prod').filter(p => p.unit === u && p.status !== 'Batal').forEach(p => {
     (p.real || []).forEach((r, ri) => {
@@ -153,7 +153,7 @@ function stockMoves(u) {
         const mi = matFind(u, nm);
         const ssat = mi ? mi.sat : l.sat;
         const q = conv((+l.koef || 0) * (+r.vol || 0), l.sat, ssat, (minfo(nm) || {}).bj);
-        if (q) mv.push({ id: p.id + ':' + ri, tgl: r.tgl, mat: nm, sat: ssat, qty: -q, jenis: 'produksi', ref: p.no, ket: p.produk + ' ' + num(r.vol) + ' ' + p.sat + (p.proyek ? ' · ' + p.proyek : ''), so: p.id, by: p._by });
+        if (q) mv.push({ id: p.id + ':' + ri, tgl: r.tgl, mat: nm, sat: ssat, qty: -q, jenis: 'produksi', ref: p.no, ket: p.produk + ' ' + num(r.vol) + ' ' + p.sat + (p.proyek ? ' · ' + p.proyek : ''), so: p.id, by: p._by, _at: p._at });
       });
     });
   });

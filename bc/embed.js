@@ -336,7 +336,7 @@
     const kasIn = sum(kr.filter(k => k.arah === 'masuk'), 'jumlah'), kasOut = sum(kr.filter(k => k.arah === 'keluar'), 'jumlah');
     const awal = r.per === 'semua' ? 0 : sum(ks.filter(k => k.tgl && k.tgl < r.a), sg), akhir = sum(ks.filter(k => r.per === 'semua' || !k.tgl || k.tgl <= r.b), sg);
     const kat = Object.entries(groupBy(kr, k => k.arah + '|' + (k.kat || 'Lain-lain'))).map(([k, a]) => ({ arah: k.split('|')[0], kat: k.split('|')[1], src: 'Catatan kas', n: a.length, jml: sum(a, 'jumlah') }));
-    const tx = kr.map(k => ({ tgl: k.tgl, src: 'Kas', arah: k.arah, uraian: k.ket || k.kat, sub: k.kat + (k.metode ? ' · ' + k.metode : ''), pihak: k.pihak || (k.inv ? custName((get(k.inv) || {}).cust) : ''), jml: +k.jumlah || 0 }));
+    const tx = kr.map(k => ({ _at: k._at, tgl: k.tgl, src: 'Kas', arah: k.arah, uraian: k.ket || k.kat, sub: k.kat + (k.metode ? ' · ' + k.metode : ''), pihak: k.pihak || (k.inv ? custName((get(k.inv) || {}).cust) : ''), jml: +k.jumlah || 0 }));
     let pjIn = 0, pjEks = 0, pjInt = 0, tagihInt = 0, piutInt = 0, piutEks = 0, nilai = 0;
     if (hasJx()) {
       const x = jxSel({ per: s.per, ref: s.ref, q: s.q });
@@ -346,10 +346,10 @@
       const a0 = jxTot(jxAll()); piutInt = a0.piutInt; piutEks = a0.piutEks;
       if (pjEks) kat.push({ arah: 'masuk', kat: 'Penjualan eksternal / retail', src: 'Rekap sheet', n: x.rows.filter(d => eks(d) && +d.masuk).length + x.tg.filter(d => eks(d) && +d.masuk).length, jml: pjEks });
       if (pjInt) kat.push({ arah: 'masuk', kat: 'Penjualan internal diterima (HO / proyek)', src: 'Rekap sheet', n: x.rows.filter(d => !eks(d) && +d.masuk).length + x.tg.filter(d => !eks(d) && +d.masuk).length, jml: pjInt });
-      x.rows.concat(x.tg).filter(d => +d.masuk > 0.5).forEach(d => tx.push({ tgl: jxDate(d), src: 'Rekap sheet', arah: 'masuk', uraian: d.nama || d.produk || 'Penjualan', sub: [d.kat, d.unit, d.produk, d.sph ? 'SPH ' + d.sph : '', d.so || d.inv].filter(Boolean).join(' · '), pihak: d.kat === 'Internal' ? 'PT. AHG' : '', jml: +d.masuk || 0, jx: d.id }));
+      x.rows.concat(x.tg).filter(d => +d.masuk > 0.5).forEach(d => tx.push({ _at: d._at, tgl: jxDate(d), src: 'Rekap sheet', arah: 'masuk', uraian: d.nama || d.produk || 'Penjualan', sub: [d.kat, d.unit, d.produk, d.sph ? 'SPH ' + d.sph : '', d.so || d.inv].filter(Boolean).join(' · '), pihak: d.kat === 'Internal' ? 'PT. AHG' : '', jml: +d.masuk || 0, jx: d.id }));
     }
     kat.sort((a, b) => b.arah.localeCompare(a.arah) || b.jml - a.jml);
-    tx.sort((a, b) => String(b.tgl).localeCompare(String(a.tgl)));
+    byDateDesc(tx); // input / ubahan terbaru paling atas
     const kt = kasTotals(), masuk = kasIn + pjIn;
     const buckets = (jxBuckets(r) || [...new Set(tx.map(d => String(d.tgl || '').slice(0, 7)).filter(Boolean))].sort().map(ym => ({ k: ym, a: ym + '-01', b: ym + '-31', label: monthLabel(ym), go: 'bulan:' + ym + '-01' })))
       .map(b => { const in_ = tx.filter(d => d.tgl >= b.a && d.tgl <= b.b); return Object.assign({ masuk: sum(in_.filter(d => d.arah === 'masuk'), 'jml'), keluar: sum(in_.filter(d => d.arah === 'keluar'), 'jml') }, b); });

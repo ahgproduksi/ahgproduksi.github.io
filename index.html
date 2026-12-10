@@ -3631,7 +3631,7 @@ function unitOpen(bc, month, id) {
   if (S.view !== 'bc') go('bc'); else { renderNav(); bcFrameSync(); }
   try { const w = $('#bcf')?.contentWindow; if (w && w.UNITX) w.UNITX.takeWant(); } catch {} // kartu Produksi sudah terbuka → langsung ke tab Unit
 }
-const unitRow = t => { const x = t.data, pu = prodUnits(); return { id: t.id, date: x.date || '', basecamp: bcNorm(x.basecamp || ''), unit: x.unit || '', nama: pu[x.unit]?.name || '', sat: x.sat || pu[x.unit]?.sat || '', volume: Number(x.volume) || 0, size: x.size || '', note: x.note || '', owner: uname(t.owner), created: t.created, ed: canEdit(t) }; };
+const unitRow = t => { const x = t.data, pu = prodUnits(); return { id: t.id, date: x.date || '', basecamp: bcNorm(x.basecamp || ''), unit: x.unit || '', nama: pu[x.unit]?.name || '', sat: x.sat || pu[x.unit]?.sat || '', volume: Number(x.volume) || 0, size: x.size || '', note: x.note || '', owner: uname(t.owner), created: t.created, updated: t.updated, ed: canEdit(t) }; };
 function unitExportFor(bc, month, u, q, fmt) { // export laporan Unit (PDF/Excel) dengan filter kartu Produksi
   Object.assign(S.unit, { cat: 'produksi', p: month ? 'month' : 'all', ref: month ? month + '-01' : today(), from: '', to: '', bc: bc === '*' ? '' : bc || '', u: u || '', mk: '', q: q || '' });
   unitExport('produksi', fmt);
@@ -3663,7 +3663,7 @@ const KCH = {
 };
 
 // Virtual Work AHG — reminder, global chat (+ whisper), task (+ rutin mingguan) dan kasbon tim. Data di Supabase (proyek ahg-produksi), sinkron real time.
-const BUILD = '20261208-130336';
+const BUILD = '20261210-080138';
 const SB_URL = 'https://herltzublcqpbgyxbbyp.supabase.co', SB_KEY = 'sb_publishable_FMSC0iqDRLsRXtvTtZX0Ow_piPi5bli'; // public key; tables closed, only ahg_* functions
 // File → Google Drive yulius.krisnawan (folder "AHG Produksi", 5 GiB) lewat Edge Function ahg-file: cek login, buka sesi upload Drive
 // (browser kirim byte langsung ke Google), unduh diproksikan per 8 MiB. Cadangan saat Drive terputus: Supabase Storage (bucket ahg-files).

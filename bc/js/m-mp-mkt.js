@@ -33,7 +33,7 @@ MODS.mp = {
   },
   summary() { const a = all('mp').filter(m => m.status !== 'Nonaktif'); return { main: a.length + ' pekerja aktif', sub: UNITS.map(u => u + ' ' + a.filter(m => m.unit === u).length).join(' · ') }; }
 };
-function mpRows(s) { return all('mp').filter(m => (!s.unit || m.unit === s.unit) && (!s.status || (m.status || 'Aktif') === s.status) && qMatch(s.q, m.nama, m.jabatan, m.domisili, m.wa, m._bc)).sort((a, b) => String(a._bc || '').localeCompare(String(b._bc || '')) || (UNITS.concat('Umum').indexOf(a.unit) - UNITS.concat('Umum').indexOf(b.unit)) || a.nama.localeCompare(b.nama)); }
+function mpRows(s) { return all('mp').filter(m => (!s.unit || m.unit === s.unit) && (!s.status || (m.status || 'Aktif') === s.status) && qMatch(s.q, m.nama, m.jabatan, m.domisili, m.wa, m._bc)).sort((a, b) => newer(a, b) || String(a._bc || '').localeCompare(String(b._bc || '')) || (UNITS.concat('Umum').indexOf(a.unit) - UNITS.concat('Umum').indexOf(b.unit)) || a.nama.localeCompare(b.nama)); }
 function gajiUnlock() {
   return new Promise(res => {
     openForm({
@@ -120,7 +120,7 @@ MODS.mkt = {
   },
   summary() { const a = all('mkt').filter(r => !['Menang', 'Kalah'].includes(r.status)); return { main: rpS(sum(a, r => r.vol * r.harga)) + ' estimasi omzet', sub: a.length + ' prospek terbuka' }; }
 };
-function mktRows(s) { return all('mkt').filter(r => (!s.unit || r.unit === s.unit) && (!s.status || r.status === s.status) && qMatch(s.q, r.proyek, custName(r.cust), r.produk, r.lokasi, r.pic)).sort((a, b) => MKT_ST.indexOf(a.status) - MKT_ST.indexOf(b.status) || String(a.target || '9').localeCompare(String(b.target || '9'))); }
+function mktRows(s) { return all('mkt').filter(r => (!s.unit || r.unit === s.unit) && (!s.status || r.status === s.status) && qMatch(s.q, r.proyek, custName(r.cust), r.produk, r.lokasi, r.pic)).sort((a, b) => newer(a, b) || MKT_ST.indexOf(a.status) - MKT_ST.indexOf(b.status) || String(a.target || '9').localeCompare(String(b.target || '9'))); }
 function mktForm(d) {
   const v = d ? Object.assign({}, d) : { tgl: today(), unit: stateOf('mkt', {}).unit || 'AMP', status: 'Prospek', peluang: 50, pic: S.user.name };
   const priceOf = x => { const c = x.unit && x.produk && hppCalc(x.unit, x.produk); return c ? Math.round(custGet(x.cust) && custGet(x.cust).jenis === 'Internal' ? c.harga.int : c.harga.ext) : 0; };
@@ -248,7 +248,7 @@ MODS.dev = {
   },
   summary() { const a = all('dev').filter(r => r.status !== 'Selesai'); return { main: a.length + ' target berjalan/usulan', sub: 'Estimasi ' + rpS(sum(a, 'biaya')) }; }
 };
-function devRows(s) { const pr = { Tinggi: 0, Sedang: 1, Rendah: 2 }; return all('dev').filter(r => (!s.unit || r.unit === s.unit) && (!s.status || r.status === s.status) && qMatch(s.q, r.judul, r.kat, r.lokasi, r.pic)).sort((a, b) => DEV_ST.indexOf(a.status) - DEV_ST.indexOf(b.status) || (pr[a.prioritas] ?? 1) - (pr[b.prioritas] ?? 1)); }
+function devRows(s) { const pr = { Tinggi: 0, Sedang: 1, Rendah: 2 }; return all('dev').filter(r => (!s.unit || r.unit === s.unit) && (!s.status || r.status === s.status) && qMatch(s.q, r.judul, r.kat, r.lokasi, r.pic)).sort((a, b) => newer(a, b) || DEV_ST.indexOf(a.status) - DEV_ST.indexOf(b.status) || (pr[a.prioritas] ?? 1) - (pr[b.prioritas] ?? 1)); }
 function devForm(d) {
   const v = d ? JSON.parse(JSON.stringify(d)) : { status: 'Usulan', prioritas: 'Sedang', unit: 'Umum', progress: 0, rab: [], jadwal: [], inv: [], hk: true };
   const rabTot = x => sum(x.rab || [], devRabJml);

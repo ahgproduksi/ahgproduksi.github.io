@@ -4,10 +4,10 @@
 'use strict';
 const kegOn = () => BCN === 'Tempuran';
 const KEG_CUST = 'PT. Granat Mas Trans';
-const kegAll = () => memo('keg', () => all('keg').sort((a, b) => String(b.tgl).localeCompare(String(a.tgl))));
+const kegAll = () => memo('keg', () => byDateDesc(all('keg')));
 function kegSales() { // dokumen kegiatan hanya ada di Tempuran; dihitung juga di Rekap Semua Basecamp
   return memo('kegs', () => all('keg').filter(k => +k.m3 > 0).map(k => ({
-    id: 'kgs:' + k.id, keg: true, kat: 'Eksternal', tipe: 'order', tgl: k.tgl, bulan: String(k.tgl).slice(0, 7), nama: k.cust ? custName(k.cust) : KEG_CUST, cust: k.cust || '',
+    id: 'kgs:' + k.id, _at: k._at, keg: true, kat: 'Eksternal', tipe: 'order', tgl: k.tgl, bulan: String(k.tgl).slice(0, 7), nama: k.cust ? custName(k.cust) : KEG_CUST, cust: k.cust || '',
     unit: k.unit || 'SCP', produk: 'Jasa maklon ' + String(k.material || 'batu andesit').toLowerCase(), vol: +k.m3, sat: 'M3', ton: +k.ton || 0, rit: +k.rit || 0, kirim: +k.m3,
     nilai: (+k.m3) * (+k.harga || kegHarga()), masuk: 0, status: 'Selesai', bayar: 'Ditagihkan per periode', ket: (k.catatan || []).join(' · ')
   })));

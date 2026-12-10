@@ -15,14 +15,15 @@ MODS.bahan = {
       filter: s => periodBar(s, 'bahan', s.tab === 'harga' ? '<select data-fk="kat"><option value="">Semua kategori</option>' + MAT_KAT.map(k => '<option' + (s.kat === k ? ' selected' : '') + '>' + k + '</option>').join('') + '</select>' : ''),
       body: s => {
         if (s.tab === 'supp') {
-          const rows = all('supp').filter(x => qMatch(s.q, x.nama, x.pic, x.bahan, x.alamat)).sort((a, b) => a.nama.localeCompare(b.nama));
+          const rows = all('supp').filter(x => qMatch(s.q, x.nama, x.pic, x.bahan, x.alamat)).sort((a, b) => newer(a, b) || a.nama.localeCompare(b.nama));
           return '<section class="card">' + table([
             { t: 'Supplier', f: x => '<b>' + esc(x.nama) + '</b><small>' + esc(x.pic || '') + '</small>', raw: true }, { t: 'WhatsApp', f: x => waShow(x.wa) }, { t: 'Bahan yang disuplai', f: x => x.bahan || '-', cls: 'wrap' },
             { t: 'Alamat', f: x => x.alamat || '-', cls: 'wrap' }, { t: 'Update harga', f: x => all('harga').filter(h => h.supp === x.nama).length, num: true },
             { t: '', f: x => x.wa ? '<a class="ibtn wa" data-wa target="_blank" rel="noopener" title="Chat WhatsApp" href="' + esc(waLink(x.wa)) + '">' + ic('wa') + '</a>' : '', raw: true }
           ], rows, { click: true, empty: 'Belum ada supplier.', emptyIcon: 'bahan' }) + '</section>';
         }
-        const rows = allMatNames().filter(m => (!s.kat || m.kat === s.kat) && qMatch(s.q, m.nama, m.kat)).map(m => { const h = priceHist(m.nama); return Object.assign({ id: m.nama, h }, m); }).filter(m => m.h.length);
+        const rows = allMatNames().filter(m => (!s.kat || m.kat === s.kat) && qMatch(s.q, m.nama, m.kat)).map(m => { const h = priceHist(m.nama); return Object.assign({ id: m.nama, h, _at: h.filter(x => !x.acuan).reduce((a, x) => tsOf(x) > tsOf({ _at: a }) ? x._at : a, '') }, m); }).filter(m => m.h.length);
+        byNewest(rows);
         const upd = all('harga').filter(h => inMonth(h.tgl, curMonth())).length;
         return '<div class="kpis">' + kpi('Material berharga', rows.length) + kpi('Update harga bulan ini', upd) + kpi('Supplier terdaftar', all('supp').length) + kpi('Harga naik / turun', rows.filter(r => r.h[1] && r.h[0].harga > r.h[1].harga).length + ' / ' + rows.filter(r => r.h[1] && r.h[0].harga < r.h[1].harga).length, 'dibanding harga sebelumnya') + '</div>' +
           '<section class="card">' + table([
