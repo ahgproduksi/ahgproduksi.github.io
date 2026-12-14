@@ -2994,7 +2994,8 @@ const PJ_JAMS = Array.from({ length: 48 }, (_, i) => String(i >> 1).padStart(2, 
 const PJ = { init: 0, bc: '', m: '', u: '', w: 0, empty: 1, exp: { scope: 'month', d: '', m: '', w: 1, bc: '', u: '', empty: 0 } };
 function pjInit() { // LS / today() baru ada setelah app.js dimuat
   if (PJ.init) return; PJ.init = 1;
-  PJ.bc = ''; // tampilan awal = semua basecamp PJ.m = today().slice(0, 7); PJ.empty = LS.get('pj.empty') !== '0';
+  PJ.bc = ''; // tampilan awal = semua basecamp
+  PJ.m = today().slice(0, 7); PJ.empty = LS.get('pj.empty') !== '0';
 }
 const pjDefBc = () => basecamps().find(b => /^bugel/i.test(b)) || basecamps()[0] || '';
 const pjOrd = u => { const i = PJ_ORD.indexOf(u); return i < 0 ? 9 : i; };
@@ -3029,7 +3030,7 @@ const pjTotTxt = rows => pjTot(rows).map(a => `${a.unit} ${vol(a.v)} ${a.sat}`).
 
 // ---- halaman ----
 function vProyeksi() {
-  pjInit();
+  pjInit(); if (!/^\d{4}-\d{2}$/.test(PJ.m || '')) PJ.m = today().slice(0, 7); // bulan kosong/rusak → minggu kosong → halaman gagal dibuka
   const bcs = basecamps(), pu = prodUnits(), weeks = pjWeeks(PJ.m); if (PJ.bc && !bcs.includes(PJ.bc)) bcs.push(PJ.bc);
   if (PJ.w > weeks.length) PJ.w = 0;
   const ws = PJ.w ? [weeks[PJ.w - 1]] : weeks, s = ws[0].days[0], e = ws.at(-1).days.at(-1);
@@ -3663,7 +3664,7 @@ const KCH = {
 };
 
 // Virtual Work AHG — reminder, global chat (+ whisper), task (+ rutin mingguan) dan kasbon tim. Data di Supabase (proyek ahg-produksi), sinkron real time.
-const BUILD = '20261210-080138';
+const BUILD = '20261214-091459';
 const SB_URL = 'https://herltzublcqpbgyxbbyp.supabase.co', SB_KEY = 'sb_publishable_FMSC0iqDRLsRXtvTtZX0Ow_piPi5bli'; // public key; tables closed, only ahg_* functions
 // File → Google Drive yulius.krisnawan (folder "AHG Produksi", 5 GiB) lewat Edge Function ahg-file: cek login, buka sesi upload Drive
 // (browser kirim byte langsung ke Google), unduh diproksikan per 8 MiB. Cadangan saat Drive terputus: Supabase Storage (bucket ahg-files).
