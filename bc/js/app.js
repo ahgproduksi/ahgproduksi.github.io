@@ -111,11 +111,11 @@ function startApp(fresh) {
   S.listeners.add(debounce(() => refreshView(), 120));
   window.onhashchange = () => route();
   route(true);
-  setNetState();
-  syncNow(fresh && !S.seq);
+  setNetState(); waitBar();
+  readCache().catch(e => console.error(e)).then(() => syncNow());
   clearInterval(APP.timer);
   APP.timer = setInterval(() => { if (!document.hidden) syncNow(); }, 6000);
-  setTimeout(() => { if (S.token && Date.now() - (lsGet(LSP + 'bppbSync', 0) || 0) > 30 * 60e3) bppbSheetSync(false); }, 5000);
+  const bpT = setInterval(() => { if (!S.token) return clearInterval(bpT); if (!S.ready || !S.lastSync) return; clearInterval(bpT); if (Date.now() - (lsGet(LSP + 'bppbSync', 0) || 0) > 30 * 60e3) bppbSheetSync(false); }, 5000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) syncNow(); });
   window.addEventListener('online', () => syncNow());
   rpc('bw_me', { p_token: S.token }).then(r => {

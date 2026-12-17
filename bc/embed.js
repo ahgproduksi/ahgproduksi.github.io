@@ -23,23 +23,67 @@
 
   /* ---------- Rekap Semua Basecamp ---------- */
   const list = () => { try { return P && P.list ? P.list() : []; } catch { return []; } };
-  const R0 = { bcs: [], data: {}, busy: false, err: '' };
-  async function loadBc(bc) {
-    const key = 'ahgbc.' + bc + '.cache.' + S.user.id;
-    const c = lsGet(key, null) || { seq: 0, docs: [] };
-    const m = new Map(); (c.docs || []).forEach(d => m.set(d.id, d));
-    let seq = c.seq || 0, more = true, guard = 0, changed = false;
-    while (more && guard++ < 20) {
-      const r = await rpcRaw('bc_sync', { p_token: S.token, p_bc: bc, p_since: seq });
-      if (r && r.err === 'auth') { authLost(); throw new Error('auth'); }
-      if (!r || r.err) throw new Error(r && r.err || 'server');
-      (r.docs || []).forEach(d => { m.set(d.id, d); changed = true; });
-      seq = Math.max(seq, r.seq || 0); more = r.more;
-    }
-    if (changed) lsSet(key, { seq, docs: [...m.values()] });
-    m._seq = seq;
-    return m;
+  const R0 = { bcs: [], data: {}, st: {}, q: {}, busy: false, err: '', lock: false, again: false, ver: 0 };
+  // st[bc]: '' | 'err'. Tiap basecamp dimuat sendiri-sendiri (bersamaan): satu yang gagal / lambat tidak menahan yang lain.
+  const ckey = bc => 'ahgbc.' + bc + '.cache.' + S.user.id;
+  // antrian simpan per basecamp di perangkat: perubahan tidak hilang saat koneksi putus atau halaman ditutup
+  const mqKey = bc => 'ahgbc.' + bc + '.mq.' + S.user.id;
+  const mqGet = bc => lsGet(mqKey(bc), null) || [];
+  function mqAdd(bc, doc) {
+    const l = mqGet(bc).filter(x => x.id !== doc.id); l.push(Object.assign({ k: uid('q'), at: new Date().toISOString() }, doc));
+    if (!lsKeep(mqKey(bc), l)) toast('Penyimpanan perangkat penuh — jangan tutup halaman sampai data terkirim', 'err');
   }
+  function mqDrop(bc, ks) { const l = mqGet(bc).filter(x => !ks.includes(x.k)); if (l.length) lsKeep(mqKey(bc), l); else try { localStorage.removeItem(mqKey(bc)); } catch { } }
+  // pasang perubahan yang belum terkirim di atas data server
+  function overlay(bc, m) { mqGet(bc).forEach(x => { const o = m.get(x.id); m.set(x.id, { id: x.id, kind: x.kind, data: x.data, by: S.user.name, at: x.at, created: o ? o.created : x.at, del: !!x.del, seq: o ? o.seq : 0, pending: true }); }); return m; }
+  async function flush(bc) {
+    let full = false, q;
+    while ((q = mqGet(bc).slice(0, 100)).length) {
+      const r = await sendDocs(q.map(x => ({ id: x.id, kind: x.kind, data: x.data, del: !!x.del })), p_docs => rpcRaw('bc_put', { p_token: S.token, p_bc: bc, p_docs }));
+      mqDrop(bc, q.map(x => x.k));
+      if (r.rej.length) { EDITK.until = 0; toast('Perubahan ditolak: perlu kata sandi edit', 'err'); full = true; }
+      if (r.bad.length) { toast(badMsg(r.bad), 'err'); full = true; }
+    }
+    return full;
+  }
+  async function pull(bc, full) {
+    const cur = R0.data[bc];
+    if (!cur || Date.now() - (cur._full || 0) > FULL_MS) full = true;
+    let since = full ? 0 : cur._seq || 0, more = true, guard = 0; const got = [];
+    while (more) {
+      if (guard++ > 60) throw new Error('sinkron belum selesai');
+      const r = await rpcRaw('bc_sync', { p_token: S.token, p_bc: bc, p_since: since });
+      if (r && r.err === 'auth') throw new Error('auth');
+      if (!r || r.err || !Array.isArray(r.docs)) throw new Error(r && r.err || 'server');
+      got.push(...r.docs); since = Math.max(since, r.seq || 0); more = r.more;
+    }
+    const m = full ? new Map() : cur;
+    got.forEach(d => m.set(d.id, d));
+    overlay(bc, m);
+    const changed = !cur || (full ? cur._seq !== since || cur.size !== m.size || [...cur.values()].some(d => d.pending) : got.length > 0);
+    m._seq = since; m._full = full ? Date.now() : cur._full;
+    R0.data[bc] = m;
+    if (changed) R0.ver++;
+    if (changed || full) cacheSet(ckey(bc), { seq: since, full: m._full, docs: [...m.values()].filter(d => !d.pending) });
+  }
+  // kirim antrian lalu ambil data terbaru satu basecamp; berurutan per basecamp
+  function run(bc, full) {
+    const p = (R0.q[bc] || Promise.resolve()).catch(() => { }).then(async () => {
+      try { const f = await flush(bc); await pull(bc, full || f); R0.st[bc] = ''; }
+      catch (e) { if (e.message === 'auth') { authLost(); throw e; } console.warn('Sinkron ' + bc + ':', e.message); R0.st[bc] = 'err'; throw e; }
+    });
+    R0.q[bc] = p; return p;
+  }
+  function state() {
+    const miss = R0.bcs.filter(bc => !R0.data[bc]), bad = R0.bcs.filter(bc => R0.st[bc] === 'err');
+    const lost = miss.filter(bc => R0.st[bc] === 'err');
+    R0.busy = miss.length > lost.length;
+    R0.wait = !miss.length ? '' : lost.length ? 'Data ' + lost.join(', ') + ' belum termuat. Angka di bawah belum lengkap. Periksa koneksi internet — dicoba lagi otomatis.' : 'Memuat data basecamp (' + (R0.bcs.length - miss.length) + ' dari ' + R0.bcs.length + ')…';
+    R0.stale = bad.length && !lost.length ? 'Belum terhubung ke server. Yang tampil adalah data tersimpan terakhir untuk ' + bad.join(', ') + '.' : '';
+  }
+  window.dataWait = () => R0.wait || '';
+  window.dataStale = () => R0.stale || '';
+  window.dataRetry = () => loadAll(true);
   function withDocs(m, fn) { const keep = S.docs; S.docs = m; S.ver = (S.ver || 0) + 1; try { return fn(); } catch (e) { console.error(e); return null; } finally { S.docs = keep; S.ver = (S.ver || 0) + 1; } }
   function statsOf(bc) {
     const m = R0.data[bc]; if (!m) return null;
@@ -106,7 +150,6 @@
   // kartu detail yang dibuka setelah simpan menunggu pilihan basecamp — jangan menutupi dialog "Simpan ke Basecamp"
   const detail0 = window.detail;
   window.detail = o => { if (MG.asking) { MG.after.push(o); return { close() { }, body: document.createElement('div'), foot: document.createElement('div') }; } return detail0(o); };
-  R0.ver = 0;
   function mergeDocs() {
     const M = new Map();
     R0.bcs.forEach(bc => {
@@ -138,21 +181,12 @@
     delete out._bc;
     return { bc, data: out };
   }
-  function sendPut(bc, doc) {
-    MG.pend++;
-    const q = (MG.q = MG.q || {});
-    q[bc] = (q[bc] || Promise.resolve()).then(async () => {
-      try {
-        const r = await rpcRaw('bc_put', { p_token: S.token, p_bc: bc, p_docs: [doc] });
-        if (r && r.err === 'auth') { authLost(); return; }
-        if (r && r.rej && r.rej.length) { EDITK.until = 0; toast('Perubahan ditolak: perlu kata sandi edit', 'err'); }
-        else if (r && r.err) toast('Data ditolak server (' + r.err + ')', 'err');
-      } catch { toast('Gagal menyimpan ke ' + bc + ' — periksa koneksi internet', 'err'); }
-      try { R0.data[bc] = await loadBc(bc); R0.ver++; } catch { }
-    }).finally(() => { MG.pend--; if (!MG.pend) draw(); });
-    return q[bc];
+  function sendPut(bc, doc) { // masuk antrian dulu, baru dikirim
+    MG.pend++; mqAdd(bc, doc);
+    return run(bc).catch(e => { if (e.message !== 'auth') toast('Belum terkirim ke server. Perubahan disimpan di perangkat ini dan dikirim otomatis saat terhubung.', 'err'); }).finally(() => { MG.pend--; if (!MG.pend) draw(); });
   }
   function mgPut(kind, data, id, del) {
+    cleanRows(data);
     const cur = id ? S.docs.get(id) : null;
     const rb = refBc(data || {});
     let bc = (cur && cur._bc) || (data && data._bc) || rb.bc || '';
@@ -245,7 +279,12 @@
     } else if (changed) { APP.ctl.fill(); mgExtra(); }
     else mgExtra();
   }
+  // tampilan yang gagal tidak boleh menghentikan pemuatan data basecamp lain
   function draw() {
+    state(); waitBar();
+    try { drawNow(); } catch (e) { console.error(e); }
+  }
+  function drawNow() {
     const main = $('#main'); if (!main) return;
     const r = APP.route, mod = MODS[r];
     const bcs = R0.bcs; let html;
@@ -476,15 +515,29 @@
     R.sign();
     await R.save();
   }
-  async function loadAll(force) {
-    R0.bcs = list(); if (!R0.bcs.length) R0.bcs = ['Bawen'];
-    R0.busy = true; R0.err = ''; draw();
-    for (const bc of R0.bcs) {
-      if (R0.data[bc] && !force) continue;
-      try { const m = await loadBc(bc); if (!R0.data[bc] || m._seq !== R0.data[bc]._seq) { R0.data[bc] = m; R0.ver++; } } catch (e) { if (e.message === 'auth') return; R0.err = 'Sebagian data belum termuat (' + bc + '): periksa koneksi internet.'; }
+  const getBcs = () => { const l = list(); return l.length ? l : ['Bawen']; };
+  async function loadAll(manual) {
+    if (R0.lock) { R0.again = R0.again || !!manual; return; }
+    R0.lock = true; clearTimeout(R0.t);
+    try {
+      R0.bcs = getBcs(); draw();
+      await Promise.all(R0.bcs.filter(bc => !R0.data[bc]).map(async bc => { // salinan di perangkat tampil lebih dulu
+        const qk = 'ahgbc.' + bc + '.queue.' + S.user.id, q = lsGet(qk, null) || []; // sisa antrian dari mode satu basecamp
+        if (q.length) { q.forEach(x => { if (!mqGet(bc).some(y => y.id === x.id)) mqAdd(bc, { id: x.id, kind: x.kind, data: x.data, del: !!x.del }); }); localStorage.removeItem(qk); }
+        const c = await cacheGet(ckey(bc)).catch(() => null);
+        if (!c || R0.data[bc]) return;
+        const m = new Map(); c.docs.forEach(d => m.set(d.id, cleanDoc(d)));
+        m._seq = c.seq || 0; m._full = c.full || 0;
+        R0.data[bc] = overlay(bc, m); R0.ver++;
+      }));
       draw();
-    }
-    R0.busy = false; draw();
+      await Promise.all(R0.bcs.map(bc => run(bc).catch(() => { }).then(draw)));
+    } finally { R0.lock = false; }
+    const bad = R0.bcs.some(bc => R0.st[bc] === 'err');
+    R0.fail = bad ? (R0.fail || 0) + 1 : 0;
+    if (manual && !bad) toast('Data sudah terbaru');
+    if (R0.again) { R0.again = false; return loadAll(true); }
+    if (bad) R0.t = setTimeout(() => loadAll(), Math.min(60, 5 * R0.fail) * 1000);
   }
   startApp = function () {
     document.body.className = 'in embed';
@@ -493,6 +546,10 @@
     window.onhashchange = go;
     window.addEventListener('unitx', () => { if (APP.route === 'prod') draw(); }); // input produksi unit berubah di Virtual Work
     go(); loadAll();
-    setInterval(() => { if (!document.hidden && !R0.busy && !MG.pend && !MG.wait.length && !MODALS.length) loadAll(true); }, 60000);
+    // perubahan pengguna lain masuk tiap 12 detik, juga saat form terbuka (form tidak digambar ulang)
+    const poll = () => { if (!document.hidden && !MG.pend && !MG.wait.length) loadAll(); };
+    setInterval(() => { if (R0.fail) return; poll(); }, 12000);
+    setInterval(() => { if (getBcs().join('|') !== R0.bcs.join('|')) loadAll(); }, 3000); // daftar basecamp baru siap / bertambah
+    document.addEventListener('visibilitychange', poll); window.addEventListener('online', poll);
   };
 })();

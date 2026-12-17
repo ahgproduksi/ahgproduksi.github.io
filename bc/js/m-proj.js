@@ -352,7 +352,7 @@ function pjForm(d, pre) {
   const st = stateOf('proj', {});
   const prodSO = all('prod').filter(x => x.status !== 'Batal' && !all('proj').some(p => p.so === x.no));
   const unit0 = (pre && pre.unit) || st.unit || 'AMP';
-  const v = d ? Object.assign({}, d, { items: (d.items || []).map(i => Object.assign({}, i)) }) :
+  const v = d ? Object.assign({}, d, { items: (d.items || []).map((i, n) => Object.assign({}, i, { _n: n })) }) :
     Object.assign({ tgl: today(), unit: unit0, ppn: 11, status: '', items: [{ mat: '', vol: '', sat: PJ_SAT[unit0], harga: '' }] }, pre || {});
   openForm({
     title: d ? 'Ubah ' + d.so : 'Project / SO Baru', sub: 'Satu kartu = satu Sales Order. Beberapa SO bisa berada di project (paket) yang sama.', wide: true, value: v,
@@ -376,10 +376,14 @@ function pjForm(d, pre) {
     onSave: x => {
       const items = (x.items || []).filter(i => String(i.mat || '').trim());
       if (!items.length) { toast('Isi minimal satu campuran / produk', 'err'); return false; }
-      const old = d ? d.items || [] : [];
+      const cur = d ? get(d.id) : null;
+      if (d && !cur) { toast('SO ini sudah dihapus pengguna lain', 'err'); return false; }
+      const old = cur ? cur.items || [] : [];
+      // surat jalan diambil dari data terkini, bukan dari saat form dibuka (bisa saja baru ditambah pengguna lain)
+      const sjNow = i => { if (i._n == null) return i.sj || []; const o = old[i._n]; return o && o.mat === (d.items[i._n] || {}).mat ? o.sj || [] : i.sj || []; };
       const data = {
         so: x.so.trim(), nama: x.nama.trim(), unit: x.unit, tgl: x.tgl || '', cust: (x.cust || '').trim(), ppn: x.ppn === '' ? 11 : +x.ppn, status: x.status || '', ket: x.ket || '',
-        items: items.map(i => ({ mat: String(i.mat).trim(), vol: +i.vol || 0, sat: i.sat || PJ_SAT[x.unit] || 'Ton', harga: +i.harga || 0, sj: i.sj || [] })), // baris lama membawa surat jalannya
+        items: items.map(i => ({ mat: String(i.mat).trim(), vol: +i.vol || 0, sat: i.sat || PJ_SAT[x.unit] || 'Ton', harga: +i.harga || 0, sj: sjNow(i) })), // baris lama membawa surat jalannya
         src: d ? d.src || '' : ''
       };
       if (!d && x._bc && pjMgBcs()) data._bc = x._bc; // mode Semua Basecamp: langsung ke basecamp tujuan, tanpa dialog tambahan
@@ -416,11 +420,15 @@ function pjParseRows(txt, defHarga) {
   });
   return { out, bad };
 }
+// posisi terkini surat jalan yang sedang diubah (urutan bisa bergeser karena sinkron); -1 = sudah diubah / dihapus pengguna lain
+const SJ_GONE = 'Surat jalan ini baru saja diubah atau dihapus pengguna lain. Tutup form lalu buka lagi.';
+const sjSame = (a, b) => !!a && !!b && ['tgl', 'no', 'ton', 'harga', 'ket'].every(k => String(a[k] ?? '') === String(b[k] ?? ''));
+function sjAt(p, ii, jj, row) { const sj = (p && p.items && p.items[ii] || {}).sj || []; return sjSame(sj[jj], row) ? jj : sj.findIndex(x => sjSame(x, row)); }
 function sjForm(pid, ii, jj, back) {
   const projs = pjAll().filter(p => p.status !== 'Batal' || p.id === pid);
   if (!projs.length) { toast('Buat project / SO terlebih dahulu'); return pjForm(); }
   const p0 = pid ? get(pid) : null;
-  const edit = p0 && ii != null && jj != null ? (p0.items[ii].sj || [])[jj] : null;
+  const edit = p0 && ii != null && jj != null && (p0.items[ii].sj || [])[jj] ? Object.assign({}, p0.items[ii].sj[jj]) : null;
   const it0 = p0 ? p0.items[ii != null ? ii : 0] : null;
   const v = edit ? Object.assign({ pid, item: String(ii) }, edit, { harga: edit.harga == null ? '' : edit.harga }) :
     { pid: pid || '', item: ii != null ? String(ii) : '0', tgl: today(), no: pjNextSj(p0 ? p0.unit : ''), ton: '', harga: it0 ? it0.harga : '', ket: '' };
@@ -429,7 +437,7 @@ function sjForm(pid, ii, jj, back) {
   const done = id => { if (back) setTimeout(() => pjDetail(id), 320); };
   openForm({
     title: edit ? 'Ubah Surat Jalan ' + (edit.no || '') : 'Tambah Surat Jalan', sub: 'Pengiriman sesuai SO — progress kartu project ikut berubah', wide: !edit, value: v,
-    onDelete: edit ? () => { const p = get(pid); p.items[ii].sj.splice(jj, 1); save('proj', p, pid); done(pid); } : null,
+    onDelete: edit ? () => { const p = get(pid), j = sjAt(p, ii, jj, edit); if (j < 0) { toast(SJ_GONE, 'err'); return false; } p.items[ii].sj.splice(j, 1); save('proj', p, pid); done(pid); } : null,
     fields: [
       { k: 'pid', label: 'Project / SO', type: 'select', req: true, full: true, ro: !!edit, opts: () => projs.map(p => ({ v: p.id, t: p.so + ' · ' + p.nama })),
         onChange: x => { x.item = '0'; const it = IT(x); x.harga = it ? it.harga : ''; if (!x.no) x.no = pjNextSj((P(x) || {}).unit); } },
@@ -448,6 +456,8 @@ function sjForm(pid, ii, jj, back) {
       const p = get(x.pid); if (!p) { toast('Pilih project / SO', 'err'); return false; }
       const i = +x.item || 0, it = p.items[i]; if (!it) { toast('Pilih campuran', 'err'); return false; }
       it.sj = it.sj || [];
+      const at = edit ? sjAt(p, ii, jj, edit) : -1;
+      if (edit && at < 0) { toast(SJ_GONE, 'err'); return false; }
       const exists = (no, skip) => no && all('proj').some(q => (q.items || []).some((ci, a) => (ci.sj || []).some((s2, b) => s2.no === no && !(skip && q.id === p.id && a === skip[0] && b === skip[1]))));
       let rows;
       if (!edit && String(x.bulk || '').trim()) {
@@ -461,9 +471,10 @@ function sjForm(pid, ii, jj, back) {
         rows = [{ tgl: x.tgl, no: String(x.no).trim(), ton: +x.ton, harga: x.harga === '' || x.harga == null ? null : +x.harga }];
         if (x.ket) rows[0].ket = x.ket;
       }
-      const dup = rows.find(r => exists(r.no, edit ? [ii, jj] : null)) || rows.find((r, k) => r.no && rows.findIndex(o => o.no === r.no) !== k);
+      const dup = rows.find(r => exists(r.no, edit ? [ii, at] : null)) || rows.find((r, k) => r.no && rows.findIndex(o => o.no === r.no) !== k);
       if (dup) { toast('No. surat jalan ' + dup.no + ' sudah tercatat', 'err'); return false; }
-      if (edit) it.sj[jj] = rows[0]; else it.sj.push(...rows);
+      if (edit && i === ii) it.sj[at] = rows[0];
+      else { if (edit) p.items[ii].sj.splice(at, 1); it.sj.push(...rows); } // pindah campuran: keluar dari campuran lama, tidak menimpa SJ lain
       it.sj.sort((a, b) => String(a.tgl).localeCompare(String(b.tgl)) || String(a.no).localeCompare(String(b.no), 'id', { numeric: true }));
       save('proj', p, p.id);
       toast(edit ? 'Surat jalan diperbarui' : rows.length + ' surat jalan dicatat — ' + num(sum(rows, 'ton')) + ' ' + (it.sat || 'Ton'));

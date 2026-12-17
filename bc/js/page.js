@@ -46,7 +46,11 @@ function page(root, cfg) {
   }
   function fill(anim) {
     const sy = window.scrollY;
-    res.innerHTML = cfg.body(st);
+    try { res.innerHTML = cfg.body(st); } catch (e) { // jangan tampil seolah-olah kosong
+      console.error(e);
+      res.innerHTML = '<section class="card"><div class="empty">' + ic('alert') + '<p>Kartu ini gagal ditampilkan. Data tetap aman di server. Kirim pesan ini ke admin: ' + esc(e.message) + '</p></div></section>';
+      return;
+    }
     if (anim) { res.classList.remove('swap'); void res.offsetWidth; res.classList.add('swap'); }
     cfg.bind && cfg.bind(res, st, fill);
     if (!anim) window.scrollTo(0, sy);

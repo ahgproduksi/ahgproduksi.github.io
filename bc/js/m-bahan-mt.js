@@ -396,6 +396,8 @@ function parseCSV(t) {
 // JSON dengan urutan kunci tetap (server jsonb mengurutkan ulang kunci) → hanya simpan bila isinya benar-benar berubah
 const stableJ = v => JSON.stringify(v, (k, x) => x && typeof x === 'object' && !Array.isArray(x) ? Object.keys(x).sort().reduce((o, q) => (o[q] = x[q], o), {}) : typeof x === 'number' ? +x.toFixed(6) : x);
 async function bppbSheetSync(manual) {
+  // tanpa data lama, realisasi & qty yang dicatat di aplikasi akan tertimpa → tunggu sampai sinkron server selesai
+  if (!S.ready || !S.lastSync) { if (manual) toast('Data belum selesai dimuat. Coba lagi sebentar.', 'err'); return; }
   try {
     const r = await fetch(BPPB_SHEET + '/gviz/tq?tqx=out:csv&sheet=BPPB&_=' + Date.now());
     if (!r.ok) throw new Error('HTTP ' + r.status);

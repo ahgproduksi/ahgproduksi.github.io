@@ -3664,7 +3664,7 @@ const KCH = {
 };
 
 // Virtual Work AHG — reminder, global chat (+ whisper), task (+ rutin mingguan) dan kasbon tim. Data di Supabase (proyek ahg-produksi), sinkron real time.
-const BUILD = '20261214-091459';
+const BUILD = '20261217-235857';
 const SB_URL = 'https://herltzublcqpbgyxbbyp.supabase.co', SB_KEY = 'sb_publishable_FMSC0iqDRLsRXtvTtZX0Ow_piPi5bli'; // public key; tables closed, only ahg_* functions
 // File → Google Drive yulius.krisnawan (folder "AHG Produksi", 5 GiB) lewat Edge Function ahg-file: cek login, buka sesi upload Drive
 // (browser kirim byte langsung ke Google), unduh diproksikan per 8 MiB. Cadangan saat Drive terputus: Supabase Storage (bucket ahg-files).
@@ -3770,11 +3770,15 @@ function loadCache() {
 // ---------- server ----------
 async function rpc(fn, args, opt = {}) { // retries: some networks drop connections
   for (let i = 0; ; i++) {
+    let tm;
     try {
-      const r = await fetch(`${SB_URL}/rest/v1/rpc/${fn}`, { method: 'POST', cache: 'no-store', keepalive: !!opt.keepalive, headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(args) });
+      const body = JSON.stringify(args), ac = new AbortController();
+      tm = setTimeout(() => ac.abort(), 60e3 + body.length / 10); // permintaan yang macet diputus lalu diulang; dulu bisa menghentikan sinkron semua menu
+      const r = await fetch(`${SB_URL}/rest/v1/rpc/${fn}`, { method: 'POST', cache: 'no-store', keepalive: !!opt.keepalive, headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, 'Content-Type': 'application/json' }, body, signal: ac.signal });
       if (!r.ok) { const e = new Error('server ' + r.status); e.server = true; throw e; }
       const t = await r.text(); return t ? JSON.parse(t) : null;
     } catch (e) { if (i >= 4 || e.server || opt.once) throw navigator.onLine ? e : new Error('offline'); await new Promise(r => setTimeout(r, 300 * (i + 1))); }
+    finally { clearTimeout(tm); }
   }
 }
 function put(it, quiet) { // local write → queue → push

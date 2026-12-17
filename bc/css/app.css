@@ -694,3 +694,14 @@ label.pck input { width: 16px; height: 16px; margin: 0; accent-color: var(--blue
 .mfoot .pjbulk { padding: 4px 10px 4px 12px; border-radius: 10px; background: var(--blue-soft); border: 1px solid #d5e4f6; animation: pjbin .2s var(--ease); }
 @keyframes pjbin { from { opacity: 0; transform: translateY(4px); } }
 @media (max-width: 760px) { .mfoot.hasbulk .pjbulk { flex: 1 1 100%; } .pjbulk .pjbs { flex: 1 1 100%; order: 1; margin: 0; } .pjbulk .btn { order: 2; } }
+/* status pemuatan data: bukan "belum ada data" */
+#dwbar { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 9px 14px; background: var(--blue-soft); border-bottom: 1px solid #d5e4f6; color: #1d3f6a; font-size: 13px; font-weight: 500; }
+#dwbar.bad { background: var(--amber-soft); border-color: #f2ddb8; color: #6b4300; }
+#dwbar .ic { width: 17px; height: 17px; flex: none; }
+.spin { display: inline-block; flex: none; width: 15px; height: 15px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: dwspin .8s linear infinite; }
+.empty.wait .spin { width: 26px; height: 26px; margin-bottom: 8px; color: var(--blue2); }
+.dwait .kpi b { color: transparent; background: var(--line); border-radius: 6px; width: 55%; animation: dwpulse 1.2s ease-in-out infinite; }
+.dwait .kpi small { visibility: hidden; }
+@keyframes dwspin { to { transform: rotate(360deg); } }
+@keyframes dwpulse { 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .spin, .dwait .kpi b { animation-duration: 3s; } }

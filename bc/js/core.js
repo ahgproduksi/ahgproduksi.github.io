@@ -79,7 +79,13 @@ const byDateDesc = (a, k = 'tgl') => byNewest(a, (x, y) => String(y[k] || '').lo
 const inMonth = (d, ym) => !ym || String(d || '').slice(0, 7) === ym;
 const debounce = (f, ms = 200) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => f(...a), ms); }; };
 const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } };
-const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
+// wajib tersimpan (antrian perubahan): bila penyimpanan penuh, buang dulu salinan data lama — bisa diunduh ulang dari server
+function lsKeep(k, v) {
+  if (lsSet(k, v)) return true;
+  try { Object.keys(localStorage).filter(x => /^(ahgbc\.|bw\.).*cache\./.test(x)).forEach(x => localStorage.removeItem(x)); } catch { }
+  return lsSet(k, v);
+}
 
 /* ---------- server ---------- */
 async function rpc(fn, args) {
@@ -87,14 +93,80 @@ async function rpc(fn, args) {
   return rpcRaw(fn, args);
 }
 async function rpcRaw(fn, args) {
-  const r = await fetch(SB_URL + '/rest/v1/rpc/' + fn, {
-    method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(args || {})
-  });
-  let j = null;
-  try { j = await r.json(); } catch { }
-  if (!r.ok) throw new Error((j && j.message) || ('HTTP ' + r.status));
-  return j;
+  // hanya baca / simpan dokumen yang diulang otomatis (aman dikirim dua kali: id tetap)
+  const tries = /_(sync|put|me)$/.test(fn) ? 2 : 1;
+  for (let i = 1; ; i++) {
+    try { const r = await rpcOnce(fn, args); if (r && Array.isArray(r.docs)) r.docs.forEach(cleanDoc); return r; } catch (e) {
+      if (i >= tries || (e.status && e.status < 500)) throw e;
+      await new Promise(r => setTimeout(r, 600 * i));
+    }
+  }
 }
+// permintaan yang macet diputus: 20 dtk menunggu jawaban, 20 dtk tanpa data masuk (koneksi lambat tapi berjalan tidak diputus)
+async function rpcOnce(fn, args) {
+  const body = JSON.stringify(args || {}), ac = new AbortController();
+  let t = setTimeout(() => ac.abort(), 20e3 + body.length / 10);
+  const alive = () => { clearTimeout(t); t = setTimeout(() => ac.abort(), 20e3); };
+  try {
+    const r = await fetch(SB_URL + '/rest/v1/rpc/' + fn, { method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json' }, body, signal: ac.signal });
+    alive();
+    let txt = '';
+    if (r.body && r.body.getReader) {
+      const rd = r.body.getReader(), td = new TextDecoder();
+      for (;;) { const { done, value } = await rd.read(); if (done) break; alive(); txt += td.decode(value, { stream: true }); }
+      txt += td.decode();
+    } else txt = await r.text();
+    let j = null;
+    try { j = JSON.parse(txt); } catch { if (r.ok && txt) throw new Error('jawaban server terpotong'); }
+    if (!r.ok) { const e = new Error((j && j.message) || ('HTTP ' + r.status)); e.status = r.status; throw e; }
+    return j;
+  } catch (e) { if (ac.signal.aborted) throw new Error('network: server tidak menjawab'); throw e; } finally { clearTimeout(t); }
+}
+
+/* ---------- salinan data di perangkat (IndexedDB; localStorage hanya ±5 MB dan gagal diam-diam saat penuh) ---------- */
+let IDBP = null;
+function idbRun(mode, fn) {
+  const job = (IDBP = IDBP || new Promise((ok, no) => {
+    const q = indexedDB.open('ahg-kartu', 1);
+    q.onupgradeneeded = () => q.result.createObjectStore('cache');
+    q.onsuccess = () => { q.result.onversionchange = () => { q.result.close(); IDBP = null; }; q.result.onclose = () => { IDBP = null; }; ok(q.result); };
+    q.onerror = () => no(q.error);
+  })).then(db => new Promise((ok, no) => {
+    const tx = db.transaction('cache', mode), q = fn(tx.objectStore('cache'));
+    tx.oncomplete = () => ok(q.result); tx.onerror = tx.onabort = () => no(tx.error);
+  }));
+  return Promise.race([job, new Promise((_, no) => setTimeout(() => no(new Error('idb')), 4000))]).catch(e => { IDBP = null; throw e; });
+}
+async function cacheGet(key) {
+  let a = null; const b = lsGet(key, null);
+  try { a = await idbRun('readonly', s => s.get(key)); } catch { }
+  const ok = c => c && Array.isArray(c.docs) ? c : null;
+  if (ok(a) && ok(b)) return (b.seq || 0) > (a.seq || 0) ? b : a;
+  return ok(a) || ok(b);
+}
+async function cacheSet(key, v) {
+  try { await idbRun('readwrite', s => s.put(v, key)); try { localStorage.removeItem(key); } catch { } } catch { lsSet(key, v); }
+}
+const FULL_MS = 12 * 3600e3; // baca ulang seluruh data tiap 12 jam: menutup celah bila ada perubahan yang terlewat sinkron bertahap
+// baris kosong (null) di dalam daftar dibuang saat data masuk, supaya satu baris rusak tidak menghentikan seluruh kartu
+function cleanRows(v) {
+  if (Array.isArray(v)) { const a = v.some(x => x && typeof x === 'object') ? v.filter(x => x != null) : v; a.forEach(cleanRows); if (a.length !== v.length) v.splice(0, v.length, ...a); }
+  else if (v && typeof v === 'object') for (const k in v) if (v[k] && typeof v[k] === 'object') cleanRows(v[k]);
+  return v;
+}
+const cleanDoc = d => { if (d && d.data) cleanRows(d.data); return d; };
+// kirim kumpulan perubahan; bila server menolak, dikirim satu per satu supaya satu data bermasalah tidak menggagalkan yang lain
+async function sendDocs(list, send) {
+  const r = await send(list);
+  if (!r) throw new Error('server');
+  if (r.err === 'auth') throw new Error('auth');
+  if (!r.err) return { rej: r.rej || [], bad: [] };
+  if (list.length === 1) return { rej: [], bad: [{ id: list[0].id, err: r.err }] };
+  const out = { rej: [], bad: [] };
+  for (const x of list) { const o = await sendDocs([x], send); out.rej.push(...o.rej); out.bad.push(...o.bad); }
+  return out;
+}
+const badMsg = b => 'Data ditolak server, tidak tersimpan: ' + (b.some(x => x.err === 'big') ? 'ukurannya terlalu besar' : b[0].err);
 
 /* ---------- penyimpanan & sinkron ---------- */
 const S = {
@@ -103,43 +175,73 @@ const S = {
 };
 function cacheKey() { return LSP + 'cache.' + (S.user ? S.user.id : 0); }
 function loadCache() {
-  const c = lsGet(cacheKey(), null);
-  S.docs = new Map(); S.seq = 0;
-  if (c && Array.isArray(c.docs)) { c.docs.forEach(d => S.docs.set(d.id, d)); S.seq = c.seq || 0; }
+  S.docs = new Map(); S.seq = 0; S.fullAt = 0; S.ready = false;
   S.ver = (S.ver || 0) + 1;
-  S.queue = lsGet(LSP + 'queue.' + (S.user ? S.user.id : 0), []);
+  S.queue = lsGet(LSP + 'queue.' + (S.user ? S.user.id : 0), null) || [];
+  const mk = LSP + 'mq.' + (S.user ? S.user.id : 0), mq = lsGet(mk, null) || []; // perubahan dari mode Semua Basecamp yang belum terkirim
+  if (mq.length) { S.queue = S.queue.filter(q => !mq.some(x => x.id === q.id)).concat(mq.map(x => ({ id: x.id, kind: x.kind, data: x.data, del: !!x.del }))); if (lsKeep(LSP + 'queue.' + (S.user ? S.user.id : 0), S.queue)) localStorage.removeItem(mk); }
   S.queue.forEach(q => S.docs.set(q.id, Object.assign({}, S.docs.get(q.id), q, { pending: true })));
 }
-const saveCache = debounce(() => {
-  lsSet(cacheKey(), { seq: S.seq, docs: [...S.docs.values()].filter(d => !d.pending) });
-  lsSet(LSP + 'queue.' + (S.user ? S.user.id : 0), S.queue);
-}, 400);
-function emit() { S.ver = (S.ver || 0) + 1; S.listeners.forEach(f => { try { f(); } catch (e) { console.error(e); } }); }
+// salinan di perangkat dibaca dulu (tampil seketika), baru sinkron ke server
+async function readCache() {
+  const key = cacheKey(), c = await cacheGet(key);
+  if (!c || S.ready || key !== cacheKey()) return;
+  c.docs.forEach(d => { if (!S.docs.has(d.id)) S.docs.set(d.id, cleanDoc(d)); });
+  S.seq = c.seq || 0; S.fullAt = c.full || 0;
+  if (c.docs.length) S.ready = true;
+  emit();
+}
+function saveQueue() { if (!lsKeep(LSP + 'queue.' + (S.user ? S.user.id : 0), S.queue)) toast('Penyimpanan perangkat penuh — jangan tutup halaman sampai status Tersinkron', 'err'); }
+const saveCache = debounce(() => { if (S.ready) cacheSet(cacheKey(), { seq: S.seq, full: S.fullAt, docs: [...S.docs.values()].filter(d => !d.pending) }); }, 400);
+// pita status di atas semua kartu selama data belum lengkap
+function waitBar() {
+  const miss = dataWait(), w = miss || dataStale(), fail = !!w && (!miss || /belum termuat/.test(w));
+  document.body.classList.toggle('dwait', !!w && !fail);
+  let b = $('#dwbar');
+  if (!w) { if (b) b.remove(); return; }
+  if (!b) { b = document.createElement('div'); b.id = 'dwbar'; b.setAttribute('role', 'status'); document.body.prepend(b); }
+  const h = (fail ? ic('alert') : '<i class="spin"></i>') + '<span>' + esc(w) + '</span>' + (fail ? '<button type="button" class="btn sm">Coba lagi</button>' : '');
+  if (b._h === h) return;
+  b._h = h; b.className = fail ? 'bad' : ''; b.innerHTML = h;
+  const t = $('button', b); if (t) t.onclick = () => dataRetry();
+}
+window.dataRetry = () => syncNow();
+// data tampil, tetapi dari simpanan perangkat karena server belum terjangkau
+window.dataStale = () => EMBED && S.ready && !S.online ? 'Belum terhubung ke server. Yang tampil adalah data tersimpan terakhir' + (S.queue.length ? ', ' + S.queue.length + ' perubahan menunggu dikirim' : '') + '.' : '';
+function emit() { waitBar(); S.ver = (S.ver || 0) + 1; S.listeners.forEach(f => { try { f(); } catch (e) { console.error(e); } }); }
 
 async function syncNow(full) {
   if (!S.token || S.syncing) return;
   S.syncing = true;
   let changed0 = false;
+  if (!S.ready || Date.now() - (S.fullAt || 0) > FULL_MS) full = true;
   try {
     if (S.queue.length) {
       const batch = S.queue.slice(0, 200);
-      const r = await rpc('bw_put', { p_token: S.token, p_docs: batch.map(q => ({ id: q.id, kind: q.kind, data: q.data, del: !!q.del })) });
-      if (r && r.err === 'auth') return authLost();
-      if (r && r.rej && r.rej.length) { r.rej.forEach(id => S.docs.delete(id)); full = true; changed0 = true; toast(r.rej.length + ' perubahan ditolak: perlu kata sandi edit', 'err'); EDITK.until = 0; }
-      if (r && !r.err) { S.queue = S.queue.slice(batch.length); }
-      else if (r && r.err) { toast('Data ditolak server (' + r.err + ')', 'err'); S.queue = S.queue.slice(batch.length); }
+      const r = await sendDocs(batch.map(q => ({ id: q.id, kind: q.kind, data: q.data, del: !!q.del })), p_docs => rpc('bw_put', { p_token: S.token, p_docs }));
+      const gone = r.rej.concat(r.bad.map(x => x.id));
+      if (r.rej.length) { toast(r.rej.length + ' perubahan ditolak: perlu kata sandi edit', 'err'); EDITK.until = 0; }
+      if (r.bad.length) toast(badMsg(r.bad), 'err');
+      S.queue = S.queue.filter(q => !batch.includes(q)); saveQueue(); // data yang diubah lagi selama pengiriman tetap di antrian
+      if (gone.length) { gone.forEach(id => { if (!S.queue.some(q => q.id === id)) S.docs.delete(id); }); full = true; changed0 = true; }
     }
-    let changed = changed0, more = true, guard = 0;
-    while (more && guard++ < 20) {
-      const r = await rpc('bw_sync', { p_token: S.token, p_since: full ? 0 : S.seq });
+    let changed = changed0, more = true, guard = 0, since = full ? 0 : S.seq;
+    while (more) {
+      if (guard++ > 60) throw new Error('sinkron belum selesai');
+      const r = await rpc('bw_sync', { p_token: S.token, p_since: since });
       if (r && r.err === 'auth') return authLost();
-      (r.docs || []).forEach(d => {
-        const q = S.queue.find(x => x.id === d.id);
-        if (!q) { S.docs.set(d.id, d); changed = true; }
+      if (!r || r.err || !Array.isArray(r.docs)) throw new Error(r && r.err || 'server');
+      r.docs.forEach(d => {
+        const old = S.docs.get(d.id);
+        if (S.queue.some(x => x.id === d.id) || (old && !old.pending && old.seq === d.seq)) return;
+        S.docs.set(d.id, d); changed = true;
       });
-      S.seq = Math.max(S.seq, r.seq || 0);
-      more = r.more; full = false;
+      since = Math.max(since, r.seq || 0);
+      more = r.more;
     }
+    S.seq = since;
+    if (full) S.fullAt = Date.now();
+    if (!S.ready) { S.ready = true; changed = true; }
     if (S.queue.length === 0) [...S.docs.values()].forEach(d => { if (d.pending) { d.pending = false; } });
     S.online = true; S.lastSync = Date.now();
     saveCache();
@@ -147,10 +249,13 @@ async function syncNow(full) {
     if (changed) emit();
     if (S.queue.length) setTimeout(() => syncNow(), 300);
   } catch (e) {
+    if (e.message === 'auth') return authLost();
     S.online = false; setNetState();
+    if (!S.ready) emit(); // beri tahu di layar bahwa data belum termuat
   } finally { S.syncing = false; }
 }
 function setNetState() {
+  if (EMBED) waitBar();
   const el = $('#net');
   if (!el) return;
   const p = S.queue.length;
@@ -159,13 +264,14 @@ function setNetState() {
   el.querySelector('span').textContent = !S.online ? 'Offline' : p ? 'Menyimpan' : 'Tersinkron';
 }
 function put(kind, data, id, del) {
+  cleanRows(data);
   id = id || uid(kind.slice(0, 2));
   const old = S.docs.get(id);
   const doc = { id, kind, data, by: S.user ? S.user.name : '', at: new Date().toISOString(), created: old ? old.created : new Date().toISOString(), del: !!del, seq: old ? old.seq : 0, pending: true };
   S.docs.set(id, doc);
   S.queue = S.queue.filter(q => q.id !== id);
   S.queue.push({ id, kind, data, del: !!del });
-  saveCache(); setNetState(); emit();
+  saveQueue(); saveCache(); setNetState(); emit();
   setTimeout(() => syncNow(), 50);
   return id;
 }
@@ -240,6 +346,7 @@ function toast(msg, type = 'ok') {
 
 /* ---------- modal ---------- */
 const MODALS = [];
+window.MODALS = MODALS; window.S = S; // dibaca halaman induk (bcBusy): jangan muat ulang saat ada form / antrian
 function modal({ title, sub, body, foot, wide, cls, onClose }) {
   const w = document.createElement('div');
   w.className = 'mwrap';
@@ -335,6 +442,7 @@ function itemsHtml(f, v) {
     '<button type="button" class="btn ghost sm" data-iadd>' + ic('plus') + 'Tambah baris</button></div>';
 }
 function openForm({ title, sub, fields, value, onSave, onCancel, wide, small, saveLabel, onDelete, extraBtn }) {
+  if (!CFG.all && S.token && !S.ready) toast('Data belum selesai dimuat. Tunggu sebentar sebelum menyimpan.', 'err');
   const v = JSON.parse(JSON.stringify(value || {}));
   fields.forEach(f => { if (v[f.k] === undefined && f.def !== undefined) v[f.k] = typeof f.def === 'function' ? f.def(v) : f.def; });
   const m = modal({ title, sub, wide, cls: small ? 'small' : '', onClose: () => { if (!saved && onCancel) onCancel(); } });
@@ -405,7 +513,7 @@ function openForm({ title, sub, fields, value, onSave, onCancel, wide, small, sa
   m.foot.innerHTML = (onDelete ? '<button type="button" class="btn ghost dangert" data-del>' + ic('trash') + 'Hapus</button>' : '') + (extraBtn ? extraBtn.html : '') + '<span class="grow"></span><button type="button" class="btn ghost" data-x>Batal</button><button type="button" class="btn pri" data-s>' + esc(saveLabel || 'Simpan') + '</button>';
   $('[data-x]', m.foot).onclick = () => m.close();
   $('[data-s]', m.foot).onclick = doSave;
-  if (onDelete) $('[data-del]', m.foot).onclick = async () => { if (await confirmBox('Hapus data', 'Data ini akan dihapus untuk semua pengguna. Lanjutkan?')) { onDelete(); saved = true; m.close(); toast('Data dihapus'); } };
+  if (onDelete) $('[data-del]', m.foot).onclick = async () => { if (await confirmBox('Hapus data', 'Data ini akan dihapus untuk semua pengguna. Lanjutkan?')) { if (onDelete() === false) return; saved = true; m.close(); toast('Data dihapus'); } };
   if (extraBtn) extraBtn.bind(m.foot, v, m);
   async function doSave() {
     for (const f of fields.filter(visible)) {
@@ -426,7 +534,10 @@ function openForm({ title, sub, fields, value, onSave, onCancel, wide, small, sa
 }
 
 /* ---------- tabel ---------- */
+// '' = data siap; selain itu teks pengganti "belum ada data" selama data belum termuat (embed.js menimpa untuk Semua Basecamp)
+window.dataWait = () => S.ready || !S.token ? '' : S.online ? 'Memuat data ' + BC + '…' : 'Data belum termuat. Periksa koneksi internet — dicoba lagi otomatis.';
 function table(cols, rows, o = {}) {
+  if (!rows.length && dataWait()) return '<div class="empty wait"><i class="spin"></i><p>' + esc(dataWait()) + '</p></div>';
   if (!rows.length) return '<div class="empty">' + ic(o.emptyIcon || 'file') + '<p>' + esc(o.empty || 'Belum ada data.') + '</p>' + (o.emptyAct || '') + '</div>';
   const head = '<thead><tr>' + cols.map(c => '<th class="' + (c.num ? 'n' : '') + (c.cls ? ' ' + c.cls : '') + '"' + (c.w ? ' style="width:' + c.w + '"' : '') + '>' + (c.th != null ? c.th : esc(c.t)) + '</th>').join('') + '</tr></thead>';
   const body = '<tbody>' + rows.map(r => '<tr' + (o.rowAttr ? ' ' + o.rowAttr(r) : '') + (o.click ? ' class="click" data-row="' + esc(r.id) + '"' : '') + '>' + cols.map(c => {
